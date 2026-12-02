@@ -1,0 +1,107 @@
+/* Styles for the React-built pieces (dropdowns, mobile sheet) that the captured CSS doesn't cover. */
+
+#root { min-height: 100vh; }
+
+.lm-dropdown { position: relative; }
+
+.lm-chevron { transition: transform 0.2s ease; }
+.lm-chevron[data-open='true'] { transform: rotate(180deg); }
+
+.lm-menu {
+  position: absolute;
+  top: calc(100% + 12px);
+  left: 0;
+  min-width: 230px;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  box-shadow: 0 18px 40px -12px rgba(15, 23, 43, 0.25);
+  z-index: 60;
+  animation: lm-pop 0.14s ease-out;
+}
+.lm-menu-right { left: auto; right: 0; min-width: 160px; }
+
+@keyframes lm-pop {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+.lm-menu-item {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #1d293d;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.lm-menu-item:hover { background: #f1f5f9; color: #0f172b; }
+.lm-menu-item.is-active { background: #eef2f7; color: #0f172b; font-weight: 700; }
+.lm-menu-item.is-disabled { color: #90a1b9; cursor: default; }
+.lm-menu-item.is-disabled:hover { background: transparent; color: #90a1b9; }
+
+/* Mobile slide-in menu */
+.lm-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(2, 6, 24, 0.45);
+  backdrop-filter: blur(2px);
+}
+.lm-sheet {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: min(320px, 85vw);
+  background: #fff;
+  padding: 20px 14px;
+  overflow-y: auto;
+  animation: lm-slide 0.2s ease-out;
+}
+@keyframes lm-slide { from { transform: translateX(-100%); } to { transform: none; } }
+.lm-sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 0 8px 16px; }
+.lm-sheet-close { font-size: 28px; line-height: 1; color: #45556c; padding: 0 6px; }
+.lm-sheet-top { font-size: 16px; }
+.lm-sheet-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+}
+.lm-sheet-sub {
+  margin: 2px 0 6px 12px;
+  padding-left: 8px;
+  border-left: 2px solid #e2e8f0;
+  animation: lm-pop 0.14s ease-out;
+}
+
+/* Academy page: full-height frame under the floating navbar */
+.lm-academy {
+  position: fixed;
+  inset: 116px 0 0 0;
+  background: #f3f6fb;
+}
+.lm-academy-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  border-radius: 20px 20px 0 0;
+}
+
+.lm-game-frame-wrap { background: #ead6b6; }
+
+
+/* In-page enhancements */
+.lm-hidden { display: none !important; }
+.lm-copied { color: #00a544 !important; opacity: 1 !important; }
+.lm-empty { padding: 32px; text-align: center; color: #62748e; font-weight: 600; }
+
+.lm-lang-item { width: 100%; text-align: left; display: flex; gap: 10px; align-items: baseline; }
+.lm-lang-item b { width: 26px; font-weight: 700; }
+
+/* Neutral text: coloured hover states on captured pages stay neutral (no blue/indigo letters). */
+.lm-page .group:hover :is(.group-hover\:text-indigo-600, .group-hover\:text-indigo-400, .group-hover\:text-indigo-300, .group-hover\:text-primary),
+.lm-page :is(.hover\:text-indigo-600, .hover\:text-indigo-400, .hover\:text-primary):hover { color: #0f172b !important; }

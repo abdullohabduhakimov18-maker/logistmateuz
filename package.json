@@ -1,0 +1,28 @@
+{
+  "name": "logistmate-react",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "build:game": "node scripts/build-trucking-game.mjs",
+    "test": "node tests/telegram-webhook.test.mjs && node tests/assistant.test.mjs",
+    "build:kb": "node scripts/build-assistant-kb.mjs",
+    "deploy:webhook": "supabase functions deploy telegram-webhook --no-verify-jwt",
+    "build:typing": "node scripts/build-standalone.mjs typing dist/typing-test.html",
+    "build:mapping": "node scripts/build-standalone.mjs mapping dist/state-match-game.html \"State Match | LogistMate\"",
+    "build:tests": "node scripts/build-standalone.mjs tests dist/logistmate-tests.html \"Tests | LogistMate\""
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.0.0",
+    "vite": "^7.0.0",
+    "three": "0.160.0",
+    "esbuild": "^0.25.0"
+  }
+}

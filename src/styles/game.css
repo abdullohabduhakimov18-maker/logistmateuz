@@ -1,0 +1,44 @@
+/* Mapping game states that weren't on screen when the site was captured. Colors match the live game. */
+
+.lm-game-banner { background-image: linear-gradient(to right, #009767, #00776e); }
+.lm-text-white-soft { color: rgba(255, 255, 255, 0.8); }
+.lm-text-amber { color: #f99c00; }
+
+.lm-fb-ok {
+  background: rgba(0, 78, 59, 0.7);
+  color: #d0fae5;
+  border: 1px solid rgba(0, 187, 127, 0.4);
+}
+.lm-fb-bad {
+  background: rgba(139, 8, 54, 0.7);
+  color: #ffe4e6;
+  border: 1px solid rgba(255, 35, 87, 0.4);
+}
+
+.lm-game-input:focus { box-shadow: 0 0 0 2px #5ee9b5; }
+.lm-game-submit { background: #002c22; }
+.lm-game-submit:hover { background: #000; }
+@media (min-width: 48rem) {
+  .lm-game-input { width: 16rem; }
+}
+
+.lm-state:hover { opacity: 0.8; }
+
+.lm-legend {
+  display: flex;
+  gap: 16px;
+  justify-content: center;
+  margin-top: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #62748e;
+}
+.lm-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.lm-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+/* Read-aloud controls */
+.lm-speak { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: rgba(255, 255, 255, .18); border: 1px solid rgba(255, 255, 255, .35);
+  font-size: 17px; cursor: pointer; flex: none; transition: background .15s; }
+.lm-speak:hover { background: rgba(255, 255, 255, .3); }
+.lm-voice-toggle { background: #f1f5f9; color: #45556c; border: 1px solid #e2e8f0; }
+.lm-voice-toggle.on { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
