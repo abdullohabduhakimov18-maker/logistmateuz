@@ -47,9 +47,9 @@ export const SITE_GUIDE = [
     id: 'trucks', route: 'truck-types',
     title: { en: 'Truck Types page', ru: 'Страница «Типы грузовиков»', uz: '«Yuk mashinasi turlari» sahifasi' },
     text: {
-      en: 'Tools → Truck Types shows real photos of six trailer types: dry van, reefer, flatbed, step deck, tanker and box truck, with sizes, payload, typical freight, pros and cons, and a dispatcher tip for each. It also lists the federal weight limits: 80,000 lb gross, 12,000 lb steer axle, 34,000 lb per tandem.',
-      ru: 'Инструменты → Типы грузовиков: реальные фото шести типов — драй-ван, рефрижератор, флэтбед, степ-дек, цистерна и бокс-трак — с размерами, грузоподъёмностью, типичными грузами, плюсами и минусами и советом диспетчеру. Там же федеральные лимиты веса: 80 000 фунтов общий, 12 000 на рулевую ось, 34 000 на тандем.',
-      uz: "Vositalar → Yuk mashinasi turlari: oltita turning haqiqiy rasmlari — dry van, reefer, flatbed, step deck, tanker va box truck — o'lchamlari, yuk ko'tarish, odatiy yuklar, afzallik va kamchiliklar hamda dispetcher maslahati bilan. U yerda federal og'irlik chegaralari ham bor: umumiy 80 000 funt, rul o'qi 12 000, tandem 34 000.",
+      en: 'Tools → Truck Types shows real photos of seven equipment types: dry van, reefer, flatbed, step deck, tanker, box truck and Sprinter cargo van, with sizes, payload, typical freight, pros and cons, and a dispatcher tip for each. It also lists the federal weight limits: 80,000 lb gross, 12,000 lb steer axle, 34,000 lb per tandem.',
+      ru: 'Инструменты → Типы грузовиков: реальные фото семи типов — драй-ван, рефрижератор, флэтбед, степ-дек, цистерна, бокс-трак и грузовой фургон Sprinter — с размерами, грузоподъёмностью, типичными грузами, плюсами и минусами и советом диспетчеру. Там же федеральные лимиты веса: 80 000 фунтов общий, 12 000 на рулевую ось, 34 000 на тандем.',
+      uz: "Vositalar → Yuk mashinasi turlari: yettita turning haqiqiy rasmlari — dry van, reefer, flatbed, step deck, tanker, box truck va Sprinter yuk furgoni — o'lchamlari, yuk ko'tarish, odatiy yuklar, afzallik va kamchiliklar hamda dispetcher maslahati bilan. U yerda federal og'irlik chegaralari ham bor: umumiy 80 000 funt, rul o'qi 12 000, tandem 34 000.",
     },
     keys: 'truck trucks trailer trailers equipment types van reefer flatbed weight limit axle грузовик прицеп трейлер тип вес ось yuk mashinasi tirkama turi og\'irlik',
   },
@@ -72,6 +72,16 @@ export const SITE_GUIDE = [
       uz: "Vositalar → Pullik yo'llar: AQShning qaysi yo'llari pullik (turnpike'lar, ko'prik va tunnellar, ekspress yo'laklar; ko'pchilik magistrallar bepul), uch to'lov usuli (transponder, raqam bo'yicha, naqd), to'lov qachon olinadi (ramkalar, chiptali va to'siqli tizimlar, bir yo'nalishli o'tishlar, tig'iz va tungi tarif), to'lov usuli va o'qlar bo'yicha solishtiriladigan 2026 yilgi yuk mashinasi tariflari, pullik yo'llar bilan milga stavka kalkulyatori va dispetcher nazorat ro'yxati.",
     },
     keys: 'toll tolls ezpass e-zpass fastrak ipass turnpike road cost платная дорога платные pullik yo\'l',
+  },
+  {
+    id: 'freightzones', route: 'freight-zones',
+    title: { en: 'Freight Regions & Dead Zones page', ru: 'Страница «Грузовые регионы и мёртвые зоны»', uz: "«Yuk hududlari va o'lik zonalar» sahifasi" },
+    text: {
+      en: 'Tools → Freight Regions & Dead Zones explains what a dead zone is (an area where far more freight comes in than goes out), deadhead and load-to-truck ratio. It has an interactive map of the six US freight regions with strong hubs and dead zones, a month-by-month map of outbound strength (produce, harvest, holiday imports, winter), a dead-zone explorer showing the nearest reload markets and empty miles, a round-trip calculator, a dispatcher playbook and a test.',
+      ru: 'Инструменты → Грузовые регионы и мёртвые зоны: что такое мёртвая зона (район, куда груза приходит гораздо больше, чем уходит), порожний пробег и соотношение грузов и машин. Есть интерактивная карта шести грузовых регионов США с сильными хабами и мёртвыми зонами, карта силы выхода по месяцам (урожай, уборочная, праздничный импорт, зима), обзор мёртвых зон с ближайшими рынками загрузки и пустыми милями, калькулятор круга, правила диспетчера и тест.',
+      uz: "Vositalar → Yuk hududlari va o'lik zonalar: o'lik zona nima (chiqqanidan ancha ko'p yuk kiradigan hudud), bo'sh yurish va yuk-mashina nisbati. AQShning olti yuk hududi, kuchli markazlar va o'lik zonalar bilan interaktiv xarita, oylar bo'yicha chiqish kuchi xaritasi (hosil, yig'im, bayram importi, qish), eng yaqin yuklanish bozorlari va bo'sh millarni ko'rsatadigan o'lik zonalar sharhi, aylana kalkulyatori, dispetcher qoidalari va test bor.",
+    },
+    keys: 'dead zone dead zones freight region regions deadhead backhaul outbound market мёртвая зона мертвые зоны регион o\'lik zona hudud',
   },
   {
     id: 'statematch', route: 'mapping-game',

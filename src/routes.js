@@ -12,6 +12,7 @@ import Tests from './components/Tests.jsx';
 import TruckTypes from './components/TruckTypes.jsx';
 import MapZones from './components/MapZones.jsx';
 import Tolls from './components/Tolls.jsx';
+import FreightZones from './components/FreightZones.jsx';
 import Profile from './components/Profile.jsx';
 import AuthPage from './components/AuthPage.jsx';
 
@@ -37,6 +38,7 @@ export const PAGES = {
   map: component(MapZones, 'US Map & Time Zones | LogistMate'),
   'truck-types': component(TruckTypes, 'Truck & Trailer Types | LogistMate'),
   tolls: component(Tolls, 'Tolls & Toll Roads | LogistMate'),
+  'freight-zones': component(FreightZones, 'Freight Regions & Dead Zones | LogistMate'),
   'mapping-game': component(MappingGame, 'State Match Game | LogistMate'),
   'trucking-game': component(TruckingGame, 'Long Haul | Trucking Game'),
   'typing-game': component(TypingGame, 'Typing Test | LogistMate'),
@@ -63,6 +65,7 @@ export const NAV = [
       { label: 'Truck Types', to: 'truck-types' },
       { label: 'Map & Time Zones', to: 'map' },
       { label: 'Tolls Guide', to: 'tolls' },
+      { label: 'Freight Regions & Dead Zones', to: 'freight-zones' },
     ],
   },
   {

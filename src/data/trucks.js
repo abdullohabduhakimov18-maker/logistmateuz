@@ -131,6 +131,37 @@ export const ALL_TRUCKS = [
     tip: { en: 'Ask whether the delivery needs a liftgate, pallet jack or inside delivery: these are paid accessorials.', ru: 'Уточните, нужны ли гидроборт, рохля или доставка внутрь — это оплачиваемые доп. услуги.', uz: "Gidrobort, rokla yoki ichkariga yetkazish kerakmi — bular pullik qo'shimcha xizmatlar." },
   },
   {
+    id: 'sprinter', photo: '/media/truck_sprinter.jpg', share: 9,
+    credit: 'Photo: Vauxford, CC BY-SA 4.0 (background removed)',
+    name: { en: 'Sprinter van (cargo van)', ru: 'Спринтер (грузовой фургон)', uz: 'Sprinter (yuk furgoni)' },
+    summary: {
+      en: 'A large high-roof cargo van such as the Mercedes-Benz Sprinter (also Ford Transit, Ram ProMaster). The smallest equipment in trucking: expedited and hot-shot style parcels and pallets that must arrive fast. No CDL needed.',
+      ru: 'Большой грузовой фургон с высокой крышей, например Mercedes-Benz Sprinter (а также Ford Transit, Ram ProMaster). Самый маленький транспорт в грузоперевозках: срочные посылки и паллеты, которые нужно доставить быстро. CDL не нужна.',
+      uz: "Mercedes-Benz Sprinter kabi baland tomli katta yuk furgoni (shuningdek Ford Transit, Ram ProMaster). Yuk tashishdagi eng kichik transport: tez yetkazilishi kerak bo'lgan shoshilinch posilka va paletlar. CDL kerak emas.",
+    },
+    specs: { length: '170″ wheelbase, ≈ 24 ft overall', inside: '≈ 15′ × 5′10″ × 6′3″ (high roof)', payload: '≈ 3,000–4,500 lb', pallets: '2–3 (48″ × 40″)', loading: 'Rear and side doors, by hand or pallet jack', cdl: 'None (regular licence)' },
+    freight: {
+      en: ['Expedited and time-critical freight', 'Auto and machine parts for lines that stopped', 'Medical and lab supplies', 'Small LTL shipments and parcels', 'Trade-show and event materials'],
+      ru: ['Срочные и критичные по времени грузы', 'Запчасти для остановившихся линий и заводов', 'Медицинские и лабораторные материалы', 'Небольшие сборные грузы и посылки', 'Материалы для выставок и мероприятий'],
+      uz: ['Shoshilinch va vaqtga bog\'liq yuklar', 'To\'xtab qolgan liniyalar uchun ehtiyot qismlar', 'Tibbiy va laboratoriya materiallari', 'Kichik yig\'ma yuklar va posilkalar', "Ko'rgazma va tadbir materiallari"],
+    },
+    pros: {
+      en: ['Cheapest way to start: no CDL, low fuel and insurance costs', 'Fast and easy in cities; parks almost anywhere', 'Urgent loads pay well per mile'],
+      ru: ['Самый дешёвый старт: без CDL, мало топлива и дешёвая страховка', 'Быстрый и удобный в городе, паркуется почти везде', 'Срочные грузы хорошо платят за милю'],
+      uz: ["Eng arzon boshlanish: CDLsiz, yoqilg'i va sug'urta arzon", 'Shaharda tez va qulay, deyarli hamma joyda to\'xtaydi', "Shoshilinch yuklar milga yaxshi to'laydi"],
+    },
+    cons: {
+      en: ['Very small payload and space', 'Lower revenue per load than a semi', 'Many loads are one-way: watch the deadhead home'],
+      ru: ['Очень мало места и грузоподъёмности', 'Доход с рейса ниже, чем у фуры', 'Много грузов в одну сторону — следите за пустым пробегом'],
+      uz: ["Juda kam joy va yuk ko'tarish", 'Reys daromadi furadan kam', "Ko'p yuklar bir tomonlama — bo'sh qaytishga e'tibor bering"],
+    },
+    tip: {
+      en: 'Always confirm weight and dimensions before booking: a Sprinter fills up fast. A van over 10,000 lb GVWR used for hire across state lines is a commercial motor vehicle: it needs a USDOT number, a DOT medical card for the driver and hours-of-service logs, even without a CDL.',
+      ru: 'Всегда уточняйте вес и габариты до бронирования: Sprinter быстро заполняется. Фургон с GVWR больше 10 000 lb, который возит грузы за плату между штатами, считается коммерческим транспортом: нужен номер USDOT, медкарта DOT у водителя и учёт рабочего времени (HOS), даже без CDL.',
+      uz: "Band qilishdan oldin vazn va o'lchamlarni doim tasdiqlang: Sprinter tez to'ladi. GVWR 10,000 lb dan oshgan va shtatlararo pullik yuk tashiydigan furgon tijorat transporti hisoblanadi: CDL bo'lmasa ham USDOT raqami, haydovchining DOT tibbiy kartasi va ish vaqti (HOS) hisobi kerak.",
+    },
+  },
+  {
     id: 'hotshot', share: 10,
     name: { en: 'Hotshot', ru: 'Хотшот', uz: 'Hotshot' },
     summary: {

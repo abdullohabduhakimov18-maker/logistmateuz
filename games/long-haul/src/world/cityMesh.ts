@@ -3,7 +3,7 @@ import {
   AVENUES, City, DIR_VEC, LINES, STREETS, axisOf, inBounds, lineAt, nodePos, rightOf, signalAt, step,
   type Dir, type Rect, type Signal,
 } from '../core/city';
-import { CURB_HEIGHT, LANE_W, ROAD_HALF, SIDEWALK, STOP_LINE } from '../core/config';
+import { CURB_HEIGHT, LANE_W, MOBILE, ROAD_HALF, SIDEWALK, STOP_LINE } from '../core/config';
 import {
   FONT, MAT, PaintedTexture, PartBuilder, glowTexture, normalMapFromHeight, paintSignPanel, registerWetSurface, signMaterial,
   standard, tileNoise,
@@ -12,7 +12,7 @@ import { fbm } from '../core/noise';
 import { isWinter, onSeasonChange } from '../core/season';
 import { CAR_PAINT, buildCar } from '../vehicles/models';
 import { seededRandom } from '../core/noise';
-import { broadleafGeometry } from './vegetation';
+import { broadleafGeometry, foliageDepthMaterial, foliageMaterial } from './vegetation';
 
 const SHOP_BAND = 4.5; // height of the ground-floor shopfront band
 const FLOOR_TILE = { w: 16, h: 14 }; // metres covered by one facade texture tile
@@ -80,30 +80,124 @@ const STYLES: FacadeStyle[] = [
   { wall: '#e3d9c4', glass: '#2a2f35', cols: 5, rows: 4, frame: '#ffffff', metal: 0.05 }, // rendered flats
 ];
 
+
+const shadeHex = (hex: string, k: number): string => {
+  const c = new THREE.Color(hex);
+  if (k < 0) c.multiplyScalar(1 + k); else c.lerp(new THREE.Color(1, 1, 1), k);
+  return `#${c.getHexString()}`;
+};
+
+/** Wall material of a facade style: brick courses, stone blocks, render or metal cladding. */
+function paintWall(ctx: CanvasRenderingContext2D, style: FacadeStyle, w: number, h: number, rnd: () => number): void {
+  ctx.fillStyle = style.wall; ctx.fillRect(0, 0, w, h);
+  const base = new THREE.Color(style.wall);
+  const tint = (k: number) => { const c = base.clone().multiplyScalar(k); return `rgb(${c.r * 255 | 0},${c.g * 255 | 0},${c.b * 255 | 0})`; };
+  if (style === STYLES[1]) {
+    // Running-bond brick: each brick its own shade, light mortar joints.
+    ctx.fillStyle = '#b9ab98'; ctx.fillRect(0, 0, w, h);
+    const bh = 3, bw = 8;
+    for (let y = 0, row = 0; y < h; y += bh, row++) {
+      for (let x = row % 2 ? -bw / 2 : 0; x < w; x += bw) {
+        ctx.fillStyle = tint(0.78 + rnd() * 0.36);
+        ctx.fillRect(x + 0.4, y + 0.4, bw - 0.8, bh - 0.8);
+      }
+    }
+  } else if (style === STYLES[2]) {
+    // Dressed stone blocks with fine joints.
+    const bh = 18;
+    for (let y = 0, row = 0; y < h; y += bh, row++) {
+      let x = row % 2 ? -20 : 0;
+      while (x < w) {
+        const bw = 34 + rnd() * 18;
+        ctx.fillStyle = tint(0.9 + rnd() * 0.16);
+        ctx.fillRect(x + 0.6, y + 0.6, bw - 1.2, bh - 1.2);
+        x += bw;
+      }
+    }
+  } else if (style.metal > 0.3) {
+    ctx.fillStyle = tint(0.95); ctx.fillRect(0, 0, w, h);
+  } else {
+    // Render: fine stucco texture.
+    for (let i = 0; i < 9000; i++) { ctx.fillStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '255,255,255'},${0.03 + rnd() * 0.04})`; ctx.fillRect(rnd() * w, rnd() * h, 1.5, 1.5); }
+  }
+  // General grime and variation.
+  for (let i = 0; i < 2500; i++) { ctx.fillStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '255,255,255'},.035)`; ctx.fillRect(rnd() * w, rnd() * h, 2, 2); }
+}
+
+/** Window glass: sky reflection, a hint of the room behind, and blinds or curtains in some. */
+function paintGlass(ctx: CanvasRenderingContext2D, x: number, y: number, ww: number, hh: number, glass: string, rnd: () => number, curtainWall: boolean): void {
+  const tone = rnd();
+  const g = ctx.createLinearGradient(x, y, x + ww * 0.6, y + hh);
+  g.addColorStop(0, shadeHex('#9fb6c9', -0.15 * tone)); g.addColorStop(0.45, shadeHex(glass, 0.1 + tone * 0.15)); g.addColorStop(1, glass);
+  ctx.fillStyle = g; ctx.fillRect(x, y, ww, hh);
+  // A soft cloud reflection.
+  if (rnd() < 0.5) {
+    const cx = x + rnd() * ww, cy = y + rnd() * hh * 0.6;
+    const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, ww * 0.5);
+    rg.addColorStop(0, 'rgba(255,255,255,.22)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = rg; ctx.fillRect(x, y, ww, hh);
+  }
+  // Diagonal sheen.
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, ww, hh); ctx.clip();
+  ctx.fillStyle = 'rgba(255,255,255,.08)';
+  ctx.beginPath(); ctx.moveTo(x + ww * 0.15, y + hh); ctx.lineTo(x + ww * 0.45, y); ctx.lineTo(x + ww * 0.62, y); ctx.lineTo(x + ww * 0.32, y + hh); ctx.fill();
+  ctx.restore();
+  if (curtainWall) return;
+  const k = rnd();
+  if (k < 0.25) { ctx.fillStyle = 'rgba(232,226,212,.75)'; ctx.fillRect(x, y, ww, hh * (0.2 + rnd() * 0.5)); for (let i = 0; i < 6; i++) { ctx.fillStyle = 'rgba(0,0,0,.08)'; ctx.fillRect(x, y + i * 4, ww, 1); } }
+  else if (k < 0.5) { const c = ['rgba(200,170,130,.8)', 'rgba(150,60,50,.7)', 'rgba(235,235,225,.8)', 'rgba(80,100,130,.7)'][Math.floor(rnd() * 4)]; ctx.fillStyle = c; ctx.fillRect(x, y, ww * 0.22, hh); ctx.fillRect(x + ww * 0.78, y, ww * 0.22, hh); }
+  else if (k < 0.62) { ctx.fillStyle = 'rgba(40,60,30,.8)'; ctx.fillRect(x + ww * 0.1, y + hh * 0.75, ww * 0.25, hh * 0.25); }
+}
+
 /** One facade style: colour map and a matching night-time lit-window map. */
 function facadeMaterial(style: FacadeStyle, seed: number): THREE.MeshStandardMaterial {
   const rnd = seededRandom(seed);
   const lit: boolean[] = [];
-  const map = new PaintedTexture(512, 448, (ctx, w, h) => {
-    ctx.fillStyle = style.wall; ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 4000; i++) { ctx.fillStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '255,255,255'},.05)`; ctx.fillRect(rnd() * w, rnd() * h, 3, 3); }
-    if (style === STYLES[1]) {
-      ctx.strokeStyle = 'rgba(0,0,0,.14)'; ctx.lineWidth = 1;
-      for (let y = 0; y < h; y += 6) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
-    }
+  const S = MOBILE ? 1 : 2; // painted at 2× on desktop for crisp bricks and frames
+  const map = new PaintedTexture(512 * S, 448 * S, (ctx) => {
+    ctx.scale(S, S);
+    const w = 512, h = 448;
+    paintWall(ctx, style, w, h, rnd);
     const cw = w / style.cols, rh = h / style.rows;
-    for (let r = 0; r < style.rows; r++) for (let c = 0; c < style.cols; c++) {
-      const full = style.metal > 0.3;
-      const mx = full ? 4 : cw * 0.2, my = full ? 6 : rh * 0.22;
-      const x = c * cw + mx, y = r * rh + my, ww = cw - 2 * mx, hh = rh - 2 * my;
-      ctx.fillStyle = style.frame; ctx.fillRect(x - 3, y - 3, ww + 6, hh + 6);
-      const g = ctx.createLinearGradient(x, y, x + ww, y + hh);
-      g.addColorStop(0, style.glass); g.addColorStop(0.6, '#5d7286'); g.addColorStop(1, style.glass);
-      ctx.fillStyle = g; ctx.fillRect(x, y, ww, hh);
-      if (rnd() < 0.35) { ctx.fillStyle = 'rgba(230,225,210,.55)'; ctx.fillRect(x, y, ww, hh * (0.2 + rnd() * 0.5)); } // blinds
-      lit.push(rnd() < 0.32);
+    const full = style.metal > 0.3;
+    if (full) {
+      // Curtain wall: a spandrel panel at each floor slab, thin mullions, and glass that mirrors the sky.
+      for (let r = 0; r < style.rows; r++) {
+        for (let c = 0; c < style.cols; c++) {
+          const x = c * cw + 4, y = r * rh + 6, ww = cw - 8, hh = rh - 12;
+          paintGlass(ctx, x, y, ww, hh, style.glass, rnd, true);
+          lit.push(rnd() < 0.32);
+        }
+        ctx.fillStyle = style.frame; ctx.globalAlpha = 0.9;
+        ctx.fillRect(0, r * rh, w, 6); ctx.fillRect(0, r * rh + rh - 6, w, 6);
+        ctx.globalAlpha = 1;
+      }
+      ctx.fillStyle = style.frame;
+      for (let c = 0; c <= style.cols; c++) ctx.fillRect(c * cw - 2, 0, 4, h);
+      ctx.fillStyle = 'rgba(255,255,255,.18)';
+      for (let c = 0; c <= style.cols; c++) ctx.fillRect(c * cw - 2, 0, 1, h);
+    } else {
+      for (let r = 0; r < style.rows; r++) for (let c = 0; c < style.cols; c++) {
+        const mx = cw * 0.2, my = rh * 0.22;
+        const x = c * cw + mx, y = r * rh + my, ww = cw - 2 * mx, hh = rh - 2 * my;
+        // Lintel and sill (stone), with a soft shadow under the sill and rain streaks below it.
+        ctx.fillStyle = shadeHex(style.frame, -0.08); ctx.fillRect(x - 6, y - 9, ww + 12, 6);
+        const streak = ctx.createLinearGradient(0, y + hh + 6, 0, y + hh + 34);
+        streak.addColorStop(0, 'rgba(0,0,0,.16)'); streak.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = streak; ctx.fillRect(x - 2, y + hh + 6, ww + 4, 28);
+        ctx.fillStyle = style.frame; ctx.fillRect(x - 7, y + hh + 2, ww + 14, 5);
+        ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fillRect(x - 7, y + hh + 7, ww + 14, 2);
+        // Frame, reveal shadow, glass, mullion and transom.
+        ctx.fillStyle = style.frame; ctx.fillRect(x - 3, y - 3, ww + 6, hh + 5);
+        paintGlass(ctx, x, y, ww, hh, style.glass, rnd, false);
+        ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(x, y, ww, 3); ctx.fillRect(x, y, 3, hh);
+        ctx.fillStyle = style.frame;
+        ctx.fillRect(x + ww / 2 - 1.5, y, 3, hh);
+        ctx.fillRect(x, y + hh * 0.3, ww, 2.5);
+        lit.push(rnd() < 0.32);
+      }
+      if (style.band) { for (let r = 0; r < style.rows; r++) { ctx.fillStyle = style.band; ctx.fillRect(0, r * rh, w, 8); ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(0, r * rh + 8, w, 2); } }
     }
-    if (style.band) { ctx.fillStyle = style.band; for (let r = 0; r < style.rows; r++) ctx.fillRect(0, r * rh, w, 8); }
   });
   const night = new PaintedTexture(256, 224, (ctx, w, h) => {
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h);
@@ -166,8 +260,26 @@ function shopMaterial(seed: number): THREE.MeshStandardMaterial {
       g.addColorStop(0, '#2c3a44'); g.addColorStop(1, '#55697a');
       ctx.fillStyle = '#3a3f45'; ctx.fillRect(x + 6, 50, uw - 12, h - 52);
       ctx.fillStyle = g; ctx.fillRect(x + 10, 54, uw - 20, h - 58);
+      // Goods on display behind the glass: shelves and boxes in muted colours.
+      for (let sy = 92; sy < h - 20; sy += 34) {
+        ctx.fillStyle = 'rgba(20,24,28,.55)'; ctx.fillRect(x + 12, sy, uw * 0.5, 3);
+        for (let bx = x + 14; bx < x + uw * 0.58; bx += 9 + rnd() * 8) {
+          const bh = 8 + rnd() * 16;
+          ctx.fillStyle = `hsla(${Math.floor(rnd() * 360)},14%,${38 + rnd() * 26}%,.55)`;
+          ctx.fillRect(bx, sy - bh, 6 + rnd() * 5, bh);
+        }
+      }
       ctx.fillStyle = '#20262b'; ctx.fillRect(x + uw * 0.62, 70, uw * 0.22, h - 72); // door
+      ctx.fillStyle = 'rgba(160,190,210,.25)'; ctx.fillRect(x + uw * 0.64, 76, uw * 0.18, h - 90); // door glass
+      ctx.fillStyle = '#c9c2b4'; ctx.fillRect(x + uw * 0.81, 118, 3, 16); // handle
       ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(x + 14, 58, (uw - 28) * 0.4, 6);
+      // Striped canvas awning over the window.
+      if (rnd() < 0.6) {
+        for (let ax = x + 6; ax < x + uw - 6; ax += 12) { ctx.fillStyle = (Math.floor((ax - x) / 12) % 2) ? '#f2efe8' : col; ctx.fillRect(ax, 46, Math.min(12, x + uw - 6 - ax), 14); }
+        ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(x + 6, 60, uw - 12, 4);
+      }
+      // Pilaster between units.
+      ctx.fillStyle = '#bfb6a6'; ctx.fillRect(x, 44, 5, h - 44);
       x += uw;
     }
   });
@@ -535,7 +647,8 @@ export class CityMesh {
     if (!points.length) return;
     for (const [x, z] of points) this.trunks.push({ x, z });
     const geo = broadleafGeometry();
-    const inst = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), points.length);
+    const inst = new THREE.InstancedMesh(geo, foliageMaterial(), points.length);
+    inst.customDepthMaterial = foliageDepthMaterial();
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     const c = new THREE.Color();
     points.forEach(([x, z], i) => {

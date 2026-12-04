@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { signalAt, type City, type Rect } from '../core/city';
 import { CURB_HEIGHT, MOBILE } from '../core/config';
 import { rand } from '../core/math';
@@ -21,6 +22,8 @@ interface Walker {
   x: number; z: number; heading: number;
   /** How far from the kerb they walk. */
   off: number;
+  /** Body size: people come in different heights. */
+  size: number;
 }
 
 const CLOTHES = [0x2b3a55, 0x7a1f1f, 0x2f4f2f, 0x3b3b3b, 0xc9b28a, 0x5b4a7a, 0x1f1f22, 0x8a5a2b, 0xd8d8d8, 0x2e6b8a, 0xb5651d, 0x4a6b3a];
@@ -51,18 +54,37 @@ export class Pedestrians {
 
   constructor(scene: THREE.Scene, private readonly city: City, count = MOBILE ? 200 : 360) {
     const cloth = new THREE.MeshStandardMaterial({ roughness: 0.85 });
-    const skin = new THREE.MeshStandardMaterial({ roughness: 0.6 });
-    const torso = mergeGeometries([
-      new THREE.CylinderGeometry(0.2, 0.16, 0.62, 10).translate(0, 1.2, 0).toNonIndexed(),
-      new THREE.SphereGeometry(0.2, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.1, 0.6, 0.8).translate(0, 1.5, 0).toNonIndexed(),
-      new THREE.CylinderGeometry(0.17, 0.17, 0.14, 10).translate(0, 0.88, 0).toNonIndexed(),
+    const skin = new THREE.MeshStandardMaterial({ roughness: 0.55 });
+    const withShoes = new THREE.MeshStandardMaterial({ roughness: 0.8, vertexColors: true });
+    const white = (g: THREE.BufferGeometry, c = 1) => {
+      const n = g.attributes.position.count;
+      g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(n * 3).fill(c), 3));
+      return g;
+    };
+    // Torso turned on a lathe from a real body profile (hips, waist, chest, shoulders), then
+    // flattened front to back.
+    const profile = [[0.001, 0.84], [0.15, 0.85], [0.165, 0.93], [0.155, 1.04], [0.15, 1.13], [0.165, 1.27], [0.19, 1.38], [0.2, 1.45], [0.17, 1.5], [0.09, 1.54], [0.05, 1.56], [0.001, 1.565]]
+      .map(([r, y]) => new THREE.Vector2(r, y));
+    const torso = new THREE.LatheGeometry(profile, 14).scale(1.05, 1, 0.62);
+    // Head with a neck, nose and ears (the walker faces -z).
+    const headGeo = mergeGeometries([
+      new THREE.SphereGeometry(0.108, 16, 12).scale(0.86, 1.08, 0.97).toNonIndexed(),
+      new THREE.CylinderGeometry(0.048, 0.055, 0.13, 10).translate(0, -0.13, 0.01).toNonIndexed(),
+      new THREE.SphereGeometry(0.022, 8, 6).scale(0.8, 1.1, 1.2).translate(0, -0.01, -0.104).toNonIndexed(),
+      new THREE.SphereGeometry(0.022, 8, 6).scale(0.5, 1.2, 0.9).translate(-0.093, 0, 0.005).toNonIndexed(),
+      new THREE.SphereGeometry(0.022, 8, 6).scale(0.5, 1.2, 0.9).translate(0.093, 0, 0.005).toNonIndexed(),
     ]);
-    if (!torso) throw new Error('pedestrian merge failed');
-    // Limbs hang from their pivot (hip or shoulder) at the origin.
-    const leg = new THREE.CylinderGeometry(0.075, 0.06, 0.86, 7).translate(0, -0.43, 0);
-    const arm = new THREE.CylinderGeometry(0.05, 0.04, 0.6, 6).translate(0, -0.3, 0);
-    const head = new THREE.SphereGeometry(0.115, 12, 8).scale(0.92, 1.05, 1);
-    const hair = new THREE.SphereGeometry(0.122, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.55).scale(0.95, 1, 1.02);
+    // Hair: a cap over the crown and the back of the head.
+    const hair = new THREE.SphereGeometry(0.116, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52).scale(0.9, 1.06, 1.02).rotateX(0.32).translate(0, 0.012, 0.012);
+    // Legs hang from the hip: a tapered trouser leg and a shoe (dark vertex colour).
+    const legGeo = mergeGeometries([
+      white(new THREE.CylinderGeometry(0.085, 0.055, 0.8, 10).translate(0, -0.4, 0).toNonIndexed()),
+      white(new RoundedBoxGeometry(0.1, 0.075, 0.26, 2, 0.03).translate(0, -0.83, -0.05).toNonIndexed(), 0.28),
+    ]);
+    // Arms hang from the shoulder: a sleeve, then a hand drawn in skin as a separate part.
+    const arm = new THREE.CylinderGeometry(0.062, 0.042, 0.57, 9).translate(0, -0.285, 0).rotateZ(0.0);
+    const hand = new THREE.SphereGeometry(0.045, 10, 8).scale(0.8, 1.25, 0.6).translate(0, -0.62, 0);
+    if (!headGeo || !legGeo) throw new Error('pedestrian merge failed');
     const add = (geo: THREE.BufferGeometry, mat: THREE.Material, pivot: [number, number, number], swing: number) => {
       const mesh = new THREE.InstancedMesh(geo, mat.clone(), count);
       mesh.castShadow = swing === 0 && pivot[1] === 0; // only the body: limbs and heads add little
@@ -72,9 +94,10 @@ export class Pedestrians {
       return mesh;
     };
     const body = add(torso, cloth, [0, 0, 0], 0);
-    const legL = add(leg, cloth, [-0.09, 0.88, 0], 1), legR = add(leg, cloth, [0.09, 0.88, 0], -1);
-    const armL = add(arm, cloth, [-0.25, 1.48, 0], -0.8), armR = add(arm, cloth, [0.25, 1.48, 0], 0.8);
-    const heads = add(head, skin, [0, 1.68, 0], 0), hairs = add(hair, skin, [0, 1.7, 0], 0);
+    const legL = add(legGeo, withShoes, [-0.088, 0.87, 0], 1), legR = add(legGeo, withShoes, [0.088, 0.87, 0], -1);
+    const armL = add(arm, cloth, [-0.185, 1.44, 0], -0.8), armR = add(arm, cloth, [0.185, 1.44, 0], 0.8);
+    const handL = add(hand, skin, [-0.185, 1.44, 0], -0.8), handR = add(hand, skin, [0.185, 1.44, 0], 0.8);
+    const heads = add(headGeo, skin, [0, 1.7, 0], 0), hairs = add(hair, skin, [0, 1.7, 0], 0);
 
     const blocks = city.blocks.filter((b) => b.kind !== 'depot');
     const c = new THREE.Color();
@@ -83,7 +106,7 @@ export class Pedestrians {
       const off = rand(1.2, 2.6);
       const w: Walker = {
         bi: b.bi, bj: b.bj, path: b.curb, perimeter: 0, s: 0, dir: Math.random() < 0.5 ? 1 : -1, speed: rand(1.1, 1.6), phase: rand(0, 6),
-        dodge: 0, mode: 'walk', cross: null, x: 0, z: 0, heading: 0, off,
+        dodge: 0, mode: 'walk', cross: null, x: 0, z: 0, heading: 0, off, size: rand(0.9, 1.08),
       };
       this.setBlock(w, b.bi, b.bj);
       w.s = rand(0, w.perimeter);
@@ -94,6 +117,7 @@ export class Pedestrians {
       legL.setColorAt(i, c.setHex(trousers)); legR.setColorAt(i, c.setHex(trousers));
       const sk = SKIN[Math.floor(Math.random() * SKIN.length)];
       heads.setColorAt(i, c.setHex(sk));
+      handL.setColorAt(i, c.setHex(sk)); handR.setColorAt(i, c.setHex(sk));
       hairs.setColorAt(i, c.setHex(HAIR[Math.floor(Math.random() * HAIR.length)]));
     }
   }
@@ -208,7 +232,7 @@ export class Pedestrians {
       const stride = moving ? Math.sin(time * w.speed * 4.2 + w.phase) : 0;
       const bob = moving ? Math.abs(stride) * 0.035 : 0;
       this.q.setFromAxisAngle(this.up, w.heading);
-      this.m.compose(this.p.set(w.x, y + bob, w.z), this.q, this.s);
+      this.m.compose(this.p.set(w.x, y + bob, w.z), this.q, this.s.setScalar(w.size));
       for (const part of this.parts) {
         this.local.copy(this.m).multiply(this.move.makeTranslation(part.pivot.x, part.pivot.y, part.pivot.z));
         if (part.swing !== 0) this.local.multiply(this.turn.makeRotationAxis(this.side, stride * 0.45 * part.swing));

@@ -114,3 +114,4 @@
 .lm-trk-weights .tag::before { content: ''; position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); border: 6px solid transparent; border-bottom-color: #0f172b; }
 .lm-trk-weights .tag.steer { left: 16.8%; } .lm-trk-weights .tag.drive { left: 45%; } .lm-trk-weights .tag.trailer { left: 83.6%; }
 @media (max-width: 1000px) { .lm-trk-pick { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.lm-trk-detail .art .credit { display: block; margin-top: 8px; font-size: 11px; color: #94a3b8; text-align: center; }

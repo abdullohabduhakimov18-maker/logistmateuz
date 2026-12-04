@@ -229,6 +229,9 @@ export class Game {
       state: () => this.state, job: () => this.job, offers: () => this.offers, here: () => this.here,
       guidance: () => this.guide, skipIntro: () => this.endIntro(), take: (i: number) => this.startJob(i),
       teleport: (x: number, z: number, heading: number) => { this.truck.place(x, z, heading); this.guide = null; },
+      cam: (v: number[] | null) => { this.debugCam = v; },
+      walkers: () => (this.pedestrians as unknown as { walkers: Array<{ x: number; z: number; heading: number; mode: string }> }).walkers,
+      height: (x: number, z: number) => this.height(x, z),
     };
   }
 
@@ -1245,8 +1248,17 @@ export class Game {
     this.horizon.follow(this.camera);
   }
 
+  /** Debug only: a fixed camera [x, y, z, lookX, lookY, lookZ] for screenshots. */
+  private debugCam: number[] | null = null;
+
   private updateCamera(dt: number, alpha: number): void {
     if (this.state === 'intro') return;
+    if (this.debugCam) {
+      const [cx, cy, cz, lx, ly, lz] = this.debugCam;
+      this.camera.position.set(cx, cy, cz);
+      this.camera.lookAt(lx, ly, lz);
+      return;
+    }
     const tr = this.truck;
     const { x, y, z, heading, trailerHeading } = tr.pose(alpha);
     const ease = (rate: number) => 1 - Math.exp(-dt * rate);

@@ -186,7 +186,7 @@ const T = {
 
 const PAGE_TITLES = {
   home: 'Home', academy: 'Academy: How to become', dictionary: 'Glossary', 'dictionary-terms': 'All Terms',
-  'dictionary-abbreviations': 'Abbreviations', 'truck-types': 'Truck Types', map: 'Map & Time Zones', tolls: 'Tolls Guide',
+  'dictionary-abbreviations': 'Abbreviations', 'truck-types': 'Truck Types', map: 'Map & Time Zones', tolls: 'Tolls Guide', 'freight-zones': 'Freight Regions & Dead Zones',
   'mapping-game': 'State Match (Mapping Game)', 'trucking-game': 'Trucking Game', 'typing-game': 'Typing Test',
   tests: 'Tests', news: 'News', profile: 'Profile', signup: 'Sign up', signin: 'Sign in',
 };

@@ -9,7 +9,7 @@ import { isWinter, onSeasonChange } from '../core/season';
 import { buildDepot } from './depots';
 import { speedSignMaterial } from './signs';
 import { buildHouse, houseMaterials } from './houses';
-import { aspenGeometry, broadleafGeometry, bushGeometry, pineGeometry } from './vegetation';
+import { aspenGeometry, broadleafGeometry, bushGeometry, foliageMaterial, pineGeometry } from './vegetation';
 import { MOBILE } from '../core/config';
 
 const TEX_LEN = 12;
@@ -234,9 +234,10 @@ export class Countryside {
       ['spruce', pineGeometry(false), 1200, 1500], ['fir', pineGeometry(true), 700, 1500], ['broadleaf', broadleafGeometry(), 700, 1300],
       ['aspen', aspenGeometry(), 650, 1100], ['bush', bushGeometry(), 900, 500],
     ];
+    const leaves = foliageMaterial();
     for (const [kind, geo, count, reach] of species) {
       const n = Math.round(count * scale);
-      const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), n);
+      const mesh = new THREE.InstancedMesh(geo, leaves, n);
       // Thousands of instances: casting shadows would draw them all a second time every frame.
       mesh.castShadow = false;
       mesh.receiveShadow = true;

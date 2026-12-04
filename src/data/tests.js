@@ -8,6 +8,9 @@ import { ACADEMY_QUESTIONS, ACADEMY_TRACKS } from './academyQuiz.js';
 import { ACADEMY_RU, ACADEMY_UZ } from './academyQuizI18n.js';
 import { GLOSSARY } from './glossary.js';
 import { GLOSSARY_RU, GLOSSARY_UZ } from './glossaryI18n.js';
+import { HARD } from './testsHard.js';
+import { MORE_ACADEMY } from './testsMoreAcademy.js';
+import { MORE_FREIGHT, MORE_TOLLS, MORE_TRUCKS } from './testsMoreTools.js';
 
 const LANGS = ['en', 'ru', 'uz'];
 
@@ -33,6 +36,15 @@ const mix = (question) => {
 
 const shorten = (s, n = 150) => (s.length > n ? `${s.slice(0, n - 1).replace(/\s+\S*$/, '')}…` : s);
 
+/** Swaps in the harder, near-miss options from testsHard.js (right answer first). */
+function harden(question) {
+  const h = HARD[question.text.en.q];
+  if (!h || !question.text.en.o) return question;
+  const text = {};
+  for (const l of LANGS) text[l] = { ...question.text[l], o: h[l] || h.en };
+  return { ...question, text, a: 0 };
+}
+
 // ------------------------------------------------------------------ Academy
 
 const ACADEMY = ACADEMY_QUESTIONS.map((q, i) => {
@@ -42,7 +54,7 @@ const ACADEMY = ACADEMY_QUESTIONS.map((q, i) => {
     track: q.track, a: q.a, num: q.num, tol: q.tol, unit: q.unit,
     text: { en: { q: q.q, o: q.o, e: q.e }, ru: { q: qru, o: oru || undefined, e: eru }, uz: { q: quz, o: ouz || undefined, e: euz } },
   };
-});
+}).map(harden);
 
 // ------------------------------------------------------------------ glossary
 
@@ -57,8 +69,25 @@ const ASK = {
 };
 
 /** "What does X mean?" with three wrong definitions from the same list. */
+/** Words that carry meaning in a definition (for finding look-alike definitions). */
+const STOP = new Set('a an the of to in on for and or by with from at is are be that this it as its into your you their when which who what'.split(' '));
+const words = (s) => new Set(s.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w)));
+/** Three wrong entries that read most like the right one: shared words and similar length. */
+function lookAlikes(item, pool, key) {
+  const mine = words(item.def.en), len = item.def.en.length;
+  const scored = pool.filter((p) => p.term !== item.term && p.def.en !== item.def.en).map((p) => {
+    const theirs = words(p.def.en);
+    let shared = 0;
+    for (const w of theirs) if (mine.has(w)) shared++;
+    const sim = shared / Math.max(1, Math.min(mine.size, theirs.size)) - Math.abs(p.def.en.length - len) / Math.max(len, 1) * 0.3
+      + (key && p.term[0] === item.term[0] ? 0.15 : 0) + Math.random() * 0.12;
+    return { p, sim };
+  }).sort((a, b) => b.sim - a.sim);
+  return sample(scored.slice(0, 7).map((x) => x.p), 3);
+}
+
 function defQuestion(item, pool) {
-  const wrong = sample(pool.filter((p) => p.term !== item.term && p.def.en !== item.def.en), 3);
+  const wrong = lookAlikes(item, pool, false);
   const text = {};
   for (const l of LANGS) {
     text[l] = {
@@ -71,9 +100,12 @@ function defQuestion(item, pool) {
 }
 /** The reverse: given the definition, pick the term (terms stay in English). */
 function termQuestion(item, pool) {
-  const wrong = sample(pool.filter((p) => p.term !== item.term), 3);
+  const wrong = lookAlikes(item, pool, true);
   const text = {};
-  for (const l of LANGS) text[l] = { q: ASK.which[l](shorten(item.def[l], 180)), o: [item.term, ...wrong.map((w) => w.term)], e: `${item.term}: ${item.def[l]}` };
+  // Hide the term's own words in the definition, or the answer gives itself away.
+  const keys = item.term.split(/[^A-Za-z0-9]+/).filter((w) => w.length > 3).map((w) => w.replace(/s$/i, ''));
+  const mask = (d) => keys.reduce((acc, w) => acc.replace(new RegExp(`\\b${w}\\w*`, 'gi'), '…'), d);
+  for (const l of LANGS) text[l] = { q: ASK.which[l](shorten(mask(item.def[l]), 180)), o: [item.term, ...wrong.map((w) => w.term)], e: `${item.term}: ${item.def[l]}` };
   return mix({ text, a: 0 });
 }
 
@@ -116,7 +148,7 @@ const TRUCKS = [
   tri(['Which trailer would you book for frozen food?', ['Reefer (refrigerated)', 'Dry van', 'Flatbed', 'Step deck'], 'Temperature-controlled freight goes in a reefer.'],
     ['Какой трейлер бронировать для замороженных продуктов?', ['Рефрижератор', 'Драй-ван', 'Флэтбед', 'Степ-дек'], 'Грузы с температурным режимом возят в рефрижераторе.'],
     ['Muzlatilgan oziq-ovqat uchun qaysi tirkamani bron qilasiz?', ['Reefer (sovutgichli)', 'Dry van', 'Flatbed', 'Step deck'], 'Harorat nazorati kerak bo‘lgan yuklar reeferda tashiladi.']),
-];
+].map(harden).concat(MORE_TRUCKS);
 
 const TOLLS = [
   tri(['Are most US Interstate highways toll roads?', ['No: federal law bans tolls on existing Interstate lanes, with exceptions', 'Yes, every Interstate charges trucks', 'Only in the West', 'Only at night'], 'Tolls are the exception. Federal law bans tolls on existing Interstate lanes; exceptions include old turnpikes, new lanes and roads, and rebuilt bridges and tunnels.'],
@@ -152,7 +184,7 @@ const TOLLS = [
   tri(['Where should toll costs go when you quote a load?', ['Into the rate: they are normally the carrier’s cost', 'Nowhere: the shipper always pays them', 'Only into the driver’s settlement', 'Into the fuel surcharge'], 'Tolls are normally the carrier’s cost, so build them into the rate and ask the broker about any reimbursement before the trip.'],
     ['Куда включать платные дороги при расчёте цены груза?', ['В ставку: обычно это расход перевозчика', 'Никуда: всегда платит грузоотправитель', 'Только в расчёт водителя', 'В топливную надбавку'], 'Обычно это расход перевозчика, поэтому закладывайте его в ставку и до рейса уточните у брокера компенсацию.'],
     ["Yuk narxini hisoblashda pullik yo'llarni qayerga kiritish kerak?", ['Stavkaga: odatda bu tashuvchining xarajati', "Hech qayerga: har doim yuk jo'natuvchi to'laydi", 'Faqat haydovchi hisob-kitobiga', "Yoqilg'i ustamasiga"], "Odatda bu tashuvchining xarajati, shuning uchun stavkaga kiriting va safardan oldin brokerdan qoplash haqida so'rang."]),
-];
+].map(harden).concat(MORE_TOLLS);
 
 /** States wholly (or almost wholly) in one zone, so every answer is clear-cut. */
 const ZONE_STATES = {
@@ -180,9 +212,9 @@ function zoneQuestions(n) {
       },
     });
   });
-  qs.push(mix(tri(['When it is 9:00 in New York (Eastern), what time is it in California (Pacific)?', ['6:00', '12:00', '8:00', '7:00'], 'Pacific is 3 hours behind Eastern: 9:00 − 3 = 6:00.'],
+  qs.push(mix(harden(tri(['When it is 9:00 in New York (Eastern), what time is it in California (Pacific)?', ['6:00', '12:00', '8:00', '7:00'], 'Pacific is 3 hours behind Eastern: 9:00 − 3 = 6:00.'],
     ['Когда в Нью-Йорке (Восточный) 9:00, сколько времени в Калифорнии (Тихоокеанский)?', ['6:00', '12:00', '8:00', '7:00'], 'Тихоокеанское время на 3 часа отстаёт от Восточного: 9:00 − 3 = 6:00.'],
-    ["Nyu-Yorkda (Sharqiy) soat 9:00 bo'lganda Kaliforniyada (Tinch okeani) soat necha?", ['6:00', '12:00', '8:00', '7:00'], 'Tinch okeani vaqti Sharqiydan 3 soat orqada: 9:00 − 3 = 6:00.'])));
+    ["Nyu-Yorkda (Sharqiy) soat 9:00 bo'lganda Kaliforniyada (Tinch okeani) soat necha?", ['6:00', '12:00', '8:00', '7:00'], 'Tinch okeani vaqti Sharqiydan 3 soat orqada: 9:00 − 3 = 6:00.']))));
   qs.push(mix(tri(['A pickup in Chicago is at 14:00 Central. What time is that in Denver (Mountain)?', ['13:00', '15:00', '12:00', '14:00'], 'Mountain is 1 hour behind Central: 14:00 − 1 = 13:00.'],
     ['Погрузка в Чикаго в 14:00 по Центральному времени. Сколько это в Денвере (Горный)?', ['13:00', '15:00', '12:00', '14:00'], 'Горное время на 1 час отстаёт от Центрального: 14:00 − 1 = 13:00.'],
     ["Chikagoda yuklash Markaziy vaqt bilan 14:00 da. Bu Denverda (Tog') soat necha?", ['13:00', '15:00', '12:00', '14:00'], "Tog' vaqti Markaziydan 1 soat orqada: 14:00 − 1 = 13:00."])));
@@ -192,6 +224,33 @@ function zoneQuestions(n) {
 // ------------------------------------------------------------------ the catalogue
 
 const TRACK_ICONS = { dispatcher: '🎧', updater: '📍', recruiter: '🤝', eld: '⏱️', fleet: '🛠️', accounting: '💵' };
+const FREIGHT = [
+  tri(['What is a "dead zone" in trucking?', ['An area where much more freight comes in than goes out', 'A road with no mobile signal', 'A state where trucks are banned at night', 'A weigh station that is closed'], 'In a dead zone trucks deliver easily but struggle to find the next load, so outbound rates fall and drivers wait or leave empty.'],
+    ['Что такое «мёртвая зона» в грузоперевозках?', ['Район, куда груза приходит гораздо больше, чем уходит', 'Дорога без мобильной связи', 'Штат, где грузовикам запрещено ездить ночью', 'Закрытая весовая станция'], 'В мёртвой зоне доставить легко, а найти следующий груз трудно: ставки на выход падают, водители ждут или уезжают пустыми.'],
+    ["Yuk tashishda «o'lik zona» nima?", ["Chiqqanidan ancha ko'p yuk kiradigan hudud", "Mobil aloqa yo'q yo'l", "Tunda yuk mashinalari taqiqlangan shtat", "Yopiq tarozi stansiyasi"], "O'lik zonada yetkazish oson, keyingi yukni topish qiyin: chiqish stavkalari tushadi, haydovchilar kutadi yoki bo'sh ketadi."]),
+  tri(['What is deadhead?', ['Driving with an empty trailer to the next pickup', 'A driver who is asleep in the cab', 'A load refused at the dock', 'A truck with a dead battery'], 'Deadhead miles cost fuel and time but earn nothing. US trucks typically run 15–20% of their miles empty.'],
+    ['Что такое дедхед (deadhead)?', ['Езда с пустым прицепом до следующей погрузки', 'Водитель, спящий в кабине', 'Груз, не принятый на складе', 'Грузовик с севшим аккумулятором'], 'Пустые мили стоят топлива и времени, но не приносят денег. Грузовики США обычно едут пустыми 15–20% миль.'],
+    ["Deadhead nima?", ["Keyingi yuklashga bo'sh tirkama bilan yurish", "Kabinada uxlayotgan haydovchi", "Omborda qabul qilinmagan yuk", "Akkumulyatori o'lgan mashina"], "Bo'sh millar yoqilg'i va vaqt talab qiladi, lekin pul keltirmaydi. AQSh mashinalari odatda millarning 15–20% ini bo'sh yuradi."]),
+  tri(['When does South Florida have its best outbound freight?', ['January to May, during produce season', 'June to December', 'Only in hurricane season', 'It is strong all year'], 'Outside produce season South Florida is a classic dead zone; Orlando and Jacksonville are the nearest reliable reloads.'],
+    ['Когда у Южной Флориды лучший выход грузов?', ['С января по май, в сезон урожая', 'С июня по декабрь', 'Только в сезон ураганов', 'Сильный круглый год'], 'Вне сезона урожая Южная Флорида — классическая мёртвая зона; ближайшие надёжные точки загрузки — Орландо и Джэксонвилл.'],
+    ["Janubiy Floridada chiquvchi yuk qachon eng yaxshi?", ["Yanvardan maygacha, hosil mavsumida", "Iyundan dekabrgacha", "Faqat bo'ronlar mavsumida", "Butun yil kuchli"], "Hosil mavsumidan tashqari Janubiy Florida klassik o'lik zona; eng yaqin ishonchli yuklanish joylari — Orlando va Jeksonvill."]),
+  tri(['Which city is the most connected freight hub in the US, with loads every day of the year?', ['Chicago', 'Las Vegas', 'Billings', 'Portland, Maine'], 'Chicago is the crossroads of US freight; dispatchers use it as a reset point.'],
+    ['Какой город — самый связанный грузовой хаб США с грузами каждый день года?', ['Чикаго', 'Лас-Вегас', 'Биллингс', 'Портленд (Мэн)'], 'Чикаго — перекрёсток грузов США; диспетчеры используют его как точку перезагрузки.'],
+    ["Qaysi shahar yilning har kuni yuki bor AQShning eng bog'langan yuk markazi?", ['Chikago', 'Las-Vegas', 'Billings', 'Portlend (Meyn)'], "Chikago — AQSh yuklarining chorrahasi; dispetcherlar uni qayta boshlash nuqtasi sifatida ishlatadi."]),
+  tri(['You deliver to Las Vegas. Where are the nearest reliable reloads?', ['Los Angeles or Phoenix', 'Reno or Boise', 'Inside Las Vegas, always', 'Denver only'], 'Las Vegas sends out little freight; price the delivery to cover about 270 empty miles to Los Angeles or 300 to Phoenix.'],
+    ['Вы доставили груз в Лас-Вегас. Где ближайшие надёжные обратные грузы?', ['В Лос-Анджелесе или Финиксе', 'В Рино или Бойсе', 'Всегда в самом Лас-Вегасе', 'Только в Денвере'], 'Лас-Вегас отправляет мало грузов; считайте доставку так, чтобы она покрыла около 270 пустых миль до Лос-Анджелеса или 300 до Финикса.'],
+    ["Siz Las-Vegasga yuk yetkazdingiz. Eng yaqin ishonchli qaytish yuklari qayerda?", ['Los-Anjeles yoki Feniksda', 'Reno yoki Boyseda', "Har doim Las-Vegasning o'zida", 'Faqat Denverda'], "Las-Vegas kam yuk jo'natadi; yetkazishni Los-Anjelesgacha taxminan 270 yoki Feniksgacha 300 bo'sh milni qoplaydigan qilib hisoblang."]),
+  tri(['What does a low load-to-truck ratio in an area tell you?', ['Trucks compete for few loads, so rates are low', 'Shippers compete for trucks, so rates are high', 'The roads are closed', 'Fuel is cheap there'], 'A low ratio is the sign of a dead or weak market; a high ratio is a hot market.'],
+    ['О чём говорит низкое соотношение грузов и машин в районе?', ['Машины борются за мало грузов, ставки низкие', 'Отправители борются за машины, ставки высокие', 'Дороги закрыты', 'Там дешёвое топливо'], 'Низкое соотношение — признак мёртвого или слабого рынка; высокое — «горячий» рынок.'],
+    ["Hududdagi past yuk va mashina nisbati nimani bildiradi?", ["Mashinalar kam yuk uchun kurashadi, stavkalar past", "Jo'natuvchilar mashina uchun kurashadi, stavkalar yuqori", "Yo'llar yopiq", "U yerda yoqilg'i arzon"], "Past nisbat — o'lik yoki kuchsiz bozor belgisi; yuqori nisbat — «issiq» bozor."]),
+  tri(['Why does a load into a dead zone often pay more per mile?', ['The truck will struggle to find a load out, so the rate must cover the way back', 'Roads there are longer', 'Fuel taxes are higher', 'Brokers there are richer'], 'Judge the whole round trip: the load in must pay for the empty miles or the cheap load out.'],
+    ['Почему груз в мёртвую зону часто платит больше за милю?', ['Машине будет трудно найти груз обратно, ставка должна покрыть выезд', 'Дороги там длиннее', 'Выше налог на топливо', 'Брокеры там богаче'], 'Оценивайте весь круг: груз туда должен оплатить пустые мили или дешёвый груз обратно.'],
+    ["Nega o'lik zonaga yuk ko'pincha milga ko'proq to'laydi?", ["Mashina qaytish yukini qiyin topadi, stavka chiqishni qoplashi kerak", "U yerda yo'llar uzunroq", "Yoqilg'i solig'i yuqori", "U yerdagi brokerlar boyroq"], "Butun aylanani baholang: borish yuki bo'sh millarni yoki arzon qaytish yukini qoplashi kerak."]),
+  tri(['Which region is described as the biggest dead-zone area, where most freight is just passing through?', ['Mountain West & Plains', 'Midwest', 'Texas & South Central', 'West Coast'], 'Long distances, few shippers and mountain winters: Denver and Salt Lake City are its only reliable hubs.'],
+    ['Какой регион называют самой большой мёртвой зоной, где груз в основном идёт транзитом?', ['Горный Запад и Равнины', 'Средний Запад', 'Техас и Южный Центр', 'Западное побережье'], 'Большие расстояния, мало отправителей и горная зима: единственные надёжные хабы — Денвер и Солт-Лейк-Сити.'],
+    ["Qaysi hudud yuk asosan tranzitda o'tadigan eng katta o'lik zona deb ataladi?", ["Tog'li G'arb va Tekisliklar", "O'rta G'arb", 'Texas va Janubiy Markaz', "G'arbiy sohil"], "Katta masofalar, kam jo'natuvchi va tog' qishi: yagona ishonchli markazlar — Denver va Solt-Leyk-Siti."]),
+].map(harden).concat(MORE_FREIGHT);
+
 const TRACK_NAMES = {
   dispatcher: { ru: 'Диспетчер', uz: 'Dispetcher' }, updater: { ru: 'Апдейтер', uz: 'Updater' }, recruiter: { ru: 'Рекрутер водителей', uz: 'Haydovchi rekruteri' },
   eld: { ru: 'ELD и HOS', uz: 'ELD va HOS' }, fleet: { ru: 'Специалист автопарка', uz: 'Avtopark mutaxassisi' }, accounting: { ru: 'Бухгалтер', uz: 'Buxgalter' },
@@ -199,7 +258,7 @@ const TRACK_NAMES = {
 
 export const TESTS = [
   ...Object.entries(ACADEMY_TRACKS).map(([id, name]) => {
-    const pool = ACADEMY.filter((q) => q.track === id);
+    const pool = [...ACADEMY.filter((q) => q.track === id), ...(MORE_ACADEMY[id] || []).map((q) => ({ ...q, track: id }))];
     const ru = TRACK_NAMES[id]?.ru || name, uz = TRACK_NAMES[id]?.uz || name;
     return {
       id: `academy-${id}`, group: 'academy', icon: TRACK_ICONS[id] || '🎓', count: pool.length, source: 'academy',
@@ -212,14 +271,14 @@ export const TESTS = [
       build: () => shuffle(pool).map(mix),
     };
   }),
-  { id: 'glossary-terms', group: 'glossary', icon: '📖', count: 15, source: 'dictionary-terms',
+  { id: 'glossary-terms', group: 'glossary', icon: '📖', count: 20, source: 'dictionary-terms',
     title: { en: 'Glossary terms', ru: 'Термины глоссария', uz: "Lug'at atamalari" },
     desc: { en: `Definitions of freight and dispatch terms from the glossary. A new mix every time.`, ru: 'Определения терминов грузоперевозок и диспетчеризации. Каждый раз новый набор.', uz: "Yuk tashish va dispetcherlik atamalarining ta'riflari. Har safar yangi to'plam." },
-    build: () => sample(TERMS, 15).map((t, i) => (i % 3 === 2 ? termQuestion(t, TERMS) : defQuestion(t, TERMS))) },
-  { id: 'glossary-abbr', group: 'glossary', icon: '🔤', count: 15, source: 'dictionary-abbreviations',
+    build: () => sample(TERMS, 20).map((t, i) => (i % 3 === 2 ? termQuestion(t, TERMS) : defQuestion(t, TERMS))) },
+  { id: 'glossary-abbr', group: 'glossary', icon: '🔤', count: 20, source: 'dictionary-abbreviations',
     title: { en: 'Abbreviations', ru: 'Аббревиатуры', uz: 'Qisqartmalar' },
     desc: { en: 'BOL, POD, TONU, FCFS and more: what the letters stand for.', ru: 'BOL, POD, TONU, FCFS и другие: что означают буквы.', uz: "BOL, POD, TONU, FCFS va boshqalar: harflar nimani anglatadi." },
-    build: () => sample(ABBRS, 15).map((t) => defQuestion(t, ABBRS)) },
+    build: () => sample(ABBRS, 20).map((t) => defQuestion(t, ABBRS)) },
   { id: 'tools-trucks', group: 'tools', icon: '🚛', count: TRUCKS.length, source: 'truck-types',
     title: { en: 'Truck types & DOT limits', ru: 'Типы грузовиков и лимиты DOT', uz: 'Yuk mashinasi turlari va DOT chegaralari' },
     desc: { en: 'Trailer types, payloads, axle weights and licences.', ru: 'Типы трейлеров, грузоподъёмность, нагрузка на оси и права.', uz: "Tirkama turlari, yuk ko'tarish, o'q vazni va guvohnomalar." },
@@ -228,10 +287,14 @@ export const TESTS = [
     title: { en: 'Tolls & toll roads', ru: 'Платные дороги', uz: "Pullik yo'llar" },
     desc: { en: 'Which roads charge, how and when trucks pay, and what it costs.', ru: 'Какие дороги платные, как и когда платит грузовик и сколько это стоит.', uz: "Qaysi yo'llar pullik, yuk mashinasi qanday va qachon to'laydi va qancha turadi." },
     build: () => shuffle(TOLLS).map(mix) },
-  { id: 'tools-zones', group: 'tools', icon: '🕒', count: 12, source: 'map',
+  { id: 'tools-freight', group: 'tools', icon: '🗺️', count: FREIGHT.length, source: 'freight-zones',
+    title: { en: 'Freight regions & dead zones', ru: 'Грузовые регионы и мёртвые зоны', uz: "Yuk hududlari va o'lik zonalar" },
+    desc: { en: 'Strong markets, dead zones, deadhead and planning the way out.', ru: 'Сильные рынки, мёртвые зоны, порожний пробег и планирование выезда.', uz: "Kuchli bozorlar, o'lik zonalar, bo'sh yurish va chiqishni rejalash." },
+    build: () => shuffle(FREIGHT).map(mix) },
+  { id: 'tools-zones', group: 'tools', icon: '🕒', count: 20, source: 'map',
     title: { en: 'US time zones', ru: 'Часовые пояса США', uz: 'AQSh vaqt zonalari' },
     desc: { en: 'Which zone a state is in, and converting appointment times.', ru: 'В каком поясе штат и как переводить время погрузки.', uz: "Shtat qaysi zonada va uchrashuv vaqtini qanday o'girish." },
-    build: () => zoneQuestions(12) },
+    build: () => zoneQuestions(20) },
   { id: 'final-exam', group: 'exam', icon: '🏆', count: 30, source: 'academy',
     title: { en: 'Dispatcher final exam', ru: 'Итоговый экзамен диспетчера', uz: 'Dispetcherning yakuniy imtihoni' },
     desc: { en: 'Thirty questions from every track, the glossary and the tools. Pass with 70%.', ru: 'Тридцать вопросов по всем трекам, глоссарию и инструментам. Зачёт — 70%.', uz: "Barcha yo'nalishlar, lug'at va vositalardan o'ttiz savol. O'tish — 70%." },

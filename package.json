@@ -13,7 +13,8 @@
     "deploy:webhook": "supabase functions deploy telegram-webhook --no-verify-jwt",
     "build:typing": "node scripts/build-standalone.mjs typing dist/typing-test.html",
     "build:mapping": "node scripts/build-standalone.mjs mapping dist/state-match-game.html \"State Match | LogistMate\"",
-    "build:tests": "node scripts/build-standalone.mjs tests dist/logistmate-tests.html \"Tests | LogistMate\""
+    "build:tests": "node scripts/build-standalone.mjs tests dist/logistmate-tests.html \"Tests | LogistMate\"",
+    "build:tools": "node scripts/build-standalone.mjs tools dist/logistmate-tools.html \"Tools | LogistMate\""
   },
   "dependencies": {
     "react": "^19.2.0",

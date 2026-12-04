@@ -72,6 +72,7 @@ const NAV_TEXT = {
   'Truck Types': ['Типы грузовиков', 'Yuk mashinalari turlari'],
   'Map & Time Zones': ['Карта и часовые пояса', 'Xarita va vaqt mintaqalari'],
   'Tolls Guide': ['Платные дороги', "Pullik yo'llar"],
+  'Freight Regions & Dead Zones': ['Грузовые регионы и мёртвые зоны', "Yuk hududlari va o'lik zonalar"],
   'State Match (Mapping Game)': ['Найди штат (карта)', "Shtatni top (xarita o'yini)"],
   'Trucking Game': ['Игра «Дальнобойщик»', "Yuk mashinasi o'yini"],
   'Typing Test': ['Тест печати', 'Yozish testi'],

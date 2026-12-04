@@ -22,6 +22,13 @@ css = css.replace(/url\((['"]?)\/media\/([\w.-]+\.woff2?)\1\)/g, (m, q, name) =>
   const file = path.join(root, 'public/media', name);
   return fs.existsSync(file) ? `url(data:font/woff2;base64,${fs.readFileSync(file).toString('base64')})` : m;
 });
+// Embed every image the page refers to, so it works offline and in sandboxed viewers.
+const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', svg: 'image/svg+xml', gif: 'image/gif' };
+const mediaTable = {};
+for (const [m, file, ext] of js.matchAll(/\/media\/([\w.-]+\.(jpe?g|png|webp|svg|gif))/g)) {
+  const f = path.join(root, 'public/media', file);
+  if (!mediaTable[m] && fs.existsSync(f)) mediaTable[m] = `data:${MIME[ext]};base64,${fs.readFileSync(f).toString('base64')}`;
+}
 const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -32,7 +39,7 @@ const html = `<!doctype html>
 </head>
 <body>
 <div id="root"></div>
-<script>window.__LM_MEDIA__={};</script>
+<script>window.__LM_MEDIA__=${JSON.stringify(mediaTable)};</script>
 <script>${js.replace(/<\/script/g, '<\\/script')}</script>
 </body>
 </html>`;

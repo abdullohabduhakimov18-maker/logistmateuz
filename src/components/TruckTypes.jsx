@@ -67,7 +67,7 @@ const TREE = {
   no: { q: 'temp', yes: ['reefer', 'dryvan'],
     no: { q: 'oversize', yes: ['stepdeck', 'flatbed'],
       no: { q: 'crane', yes: ['flatbed', 'stepdeck'],
-        no: { q: 'small', yes: ['boxtruck', 'dryvan'], no: ['dryvan', 'reefer'] } } } },
+        no: { q: 'small', yes: ['boxtruck', 'sprinter', 'dryvan'], no: ['dryvan', 'reefer'] } } } },
 };
 
 export default function TruckTypes() {
@@ -102,7 +102,7 @@ export default function TruckTypes() {
 
         {/* detail */}
         <section id="lm-trk-detail" className="lm-trk-detail" key={sel}>
-          <div className="art"><img src={media(truck.photo)} alt={L(truck.name, lang)} /></div>
+          <div className="art"><img src={media(truck.photo)} alt={L(truck.name, lang)} />{truck.credit && <small className="credit">{truck.credit}</small>}</div>
           <div className="body">
             <h2>{L(truck.name, lang)}</h2>
             <p className="sum">{L(truck.summary, lang)}</p>

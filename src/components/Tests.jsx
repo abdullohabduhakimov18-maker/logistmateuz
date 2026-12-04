@@ -11,7 +11,7 @@ const T = {
     groups: { academy: 'Academy tracks', glossary: 'Glossary', tools: 'Tools & references', exam: 'Final exam' },
     questions: (n) => `${n} questions`, minutes: (n) => `~${n} min`, start: 'Start test', retake: 'Retake', best: (n) => `Best ${n}%`, passed: 'Passed', notTaken: 'Not taken yet',
     study: 'Study first', qOf: (i, n) => `Question ${i} of ${n}`, check: 'Check answer', next: 'Next question', finish: 'See results', typeNumber: 'Type your answer',
-    correct: 'Correct!', wrong: 'Not quite.', answer: (a) => `Right answer: ${a}`, quit: 'Leave test', keys: 'Keys 1–4 choose an answer · Enter continues',
+    correct: 'Correct!', wrong: 'Not quite.', answer: (a) => `Right answer: ${a}`, quit: 'Leave test', keys: '1–4 answer · ← → move between questions', prev: 'Previous', skip: 'Skip', unanswered: (n) => `${n} unanswered`, finishNow: 'Finish test', autoNext: 'Next question in 2 s…', nav: 'Questions',
     resultPass: 'Passed', resultFail: 'Not passed yet', scoreLine: (s, n, t) => `${s} of ${n} correct · ${t}`, review: 'Review your mistakes', allRight: 'No mistakes. Excellent work!',
     yourAnswer: 'Your answer', noAnswer: '(no answer)', again: 'Try again', back: 'All tests', english: 'Questions are in English, like the industry terms themselves.',
     summary: (p, t) => `${p} passed · ${t} taken`,
@@ -21,7 +21,7 @@ const T = {
     groups: { academy: 'Треки Академии', glossary: 'Глоссарий', tools: 'Инструменты и справочники', exam: 'Итоговый экзамен' },
     questions: (n) => `${n} вопросов`, minutes: (n) => `~${n} мин`, start: 'Начать тест', retake: 'Пройти снова', best: (n) => `Лучший ${n}%`, passed: 'Сдан', notTaken: 'Ещё не пройден',
     study: 'Сначала изучить', qOf: (i, n) => `Вопрос ${i} из ${n}`, check: 'Проверить', next: 'Следующий вопрос', finish: 'Результаты', typeNumber: 'Введите ответ',
-    correct: 'Верно!', wrong: 'Не совсем.', answer: (a) => `Правильный ответ: ${a}`, quit: 'Выйти из теста', keys: 'Клавиши 1–4 выбирают ответ · Enter — дальше',
+    correct: 'Верно!', wrong: 'Не совсем.', answer: (a) => `Правильный ответ: ${a}`, quit: 'Выйти из теста', keys: '1–4 — ответ · ← → — переход между вопросами', prev: 'Назад', skip: 'Пропустить', unanswered: (n) => `Без ответа: ${n}`, finishNow: 'Завершить тест', autoNext: 'Следующий вопрос через 2 с…', nav: 'Вопросы',
     resultPass: 'Тест сдан', resultFail: 'Пока не сдан', scoreLine: (s, n, t) => `${s} из ${n} верно · ${t}`, review: 'Разбор ошибок', allRight: 'Ни одной ошибки. Отлично!',
     yourAnswer: 'Ваш ответ', noAnswer: '(нет ответа)', again: 'Ещё раз', back: 'Все тесты', english: 'Вопросы на английском, как и сами отраслевые термины.',
     summary: (p, t) => `сдано ${p} · пройдено ${t}`,
@@ -31,7 +31,7 @@ const T = {
     groups: { academy: "Akademiya yo'nalishlari", glossary: "Lug'at", tools: "Vositalar va qo'llanmalar", exam: 'Yakuniy imtihon' },
     questions: (n) => `${n} ta savol`, minutes: (n) => `~${n} daq`, start: 'Testni boshlash', retake: 'Qayta topshirish', best: (n) => `Eng yaxshi ${n}%`, passed: "O'tdi", notTaken: 'Hali topshirilmagan',
     study: "Avval o'rganish", qOf: (i, n) => `${n} tadan ${i}-savol`, check: 'Tekshirish', next: 'Keyingi savol', finish: 'Natijalar', typeNumber: 'Javobni kiriting',
-    correct: "To'g'ri!", wrong: "Unchalik emas.", answer: (a) => `To'g'ri javob: ${a}`, quit: 'Testdan chiqish', keys: '1–4 tugmalari javobni tanlaydi · Enter — davom',
+    correct: "To'g'ri!", wrong: "Unchalik emas.", answer: (a) => `To'g'ri javob: ${a}`, quit: 'Testdan chiqish', keys: "1–4 — javob · ← → — savollar orasida o'tish", prev: 'Oldingi', skip: "O'tkazib yuborish", unanswered: (n) => `Javobsiz: ${n}`, finishNow: 'Testni yakunlash', autoNext: 'Keyingi savol 2 soniyadan keyin…', nav: 'Savollar',
     resultPass: "Test topshirildi", resultFail: "Hali o'tilmadi", scoreLine: (s, n, t) => `${n} tadan ${s} to'g'ri · ${t}`, review: "Xatolar tahlili", allRight: "Birorta ham xato yo'q. Ajoyib!",
     yourAnswer: 'Sizning javobingiz', noAnswer: "(javob yo'q)", again: 'Yana urinish', back: 'Barcha testlar', english: "Savollar ingliz tilida, xuddi soha atamalari kabi.",
     summary: (p, t) => `${p} ta o'tildi · ${t} ta topshirildi`,
@@ -119,61 +119,78 @@ function Runner({ test, t, lang }) {
   const [round, setRound] = useState(0);
   const questions = useMemo(() => test.build(), [test, round]); // eslint-disable-line react-hooks/exhaustive-deps
   const [index, setIndex] = useState(0);
-  const [answers, setAnswers] = useState([]); // per question: chosen index / typed text
-  const [checked, setChecked] = useState(false);
-  const [choice, setChoice] = useState(null);
+  const [answers, setAnswers] = useState([]); // per question: chosen index / typed text (undefined = not answered)
   const [typed, setTyped] = useState('');
   const [done, setDone] = useState(false);
   const [seconds, setSeconds] = useState(0);
+  const [pending, setPending] = useState(false); // waiting the 2 s before moving on
   const inputRef = useRef(null);
+  const timer = useRef(null);
 
   useEffect(() => {
     if (done) return undefined;
     const id = setInterval(() => setSeconds((s) => s + 1), 1000);
     return () => clearInterval(id);
   }, [done]);
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   const q = questions[index];
   const qt = q && loc(q, lang);
-  const current = q && (qt.o ? choice : typed);
-  const ok = q && checked && isRight(q, current);
+  const given = answers[index];
+  const checked = given !== undefined;
+  const ok = q && checked && isRight(q, given);
+  const answeredCount = answers.filter((a) => a !== undefined).length;
 
-  const check = useCallback(() => {
-    if (!q || checked || current === null || current === '') return;
-    setChecked(true);
-    setAnswers((a) => { const n = [...a]; n[index] = current; return n; });
-  }, [q, checked, current, index]);
+  const finish = useCallback((all) => {
+    clearTimeout(timer.current);
+    setPending(false);
+    const score = questions.filter((qq, i) => isRight(qq, all[i])).length;
+    recordTest({ id: test.id, score, total: questions.length, passed: (score / questions.length) * 100 >= PASS_MARK });
+    setDone(true);
+  }, [questions, test.id]);
 
-  const next = useCallback(() => {
-    if (!checked) return;
-    if (index + 1 >= questions.length) {
-      const all = answers;
-      const score = questions.filter((qq, i) => isRight(qq, all[i])).length;
-      recordTest({ id: test.id, score, total: questions.length, passed: (score / questions.length) * 100 >= PASS_MARK });
-      setDone(true);
-      return;
-    }
-    setIndex((i) => i + 1);
-    setChecked(false);
-    setChoice(null);
+  /** Moves to another question, cancelling any pending auto-advance. */
+  const go = useCallback((i) => {
+    clearTimeout(timer.current);
+    setPending(false);
+    setIndex(Math.max(0, Math.min(questions.length - 1, i)));
     setTyped('');
-  }, [checked, index, questions, answers, test.id]);
+  }, [questions.length]);
+
+  /** Records an answer, shows the feedback, and after 2 s moves to the next unanswered question. */
+  const answer = useCallback((value) => {
+    if (!q || checked || value === null || value === '') return;
+    const all = [...answers];
+    all[index] = value;
+    setAnswers(all);
+    setPending(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      setPending(false);
+      const n = questions.length;
+      let target = -1;
+      for (let k = 1; k <= n; k++) { const j = (index + k) % n; if (all[j] === undefined) { target = j; break; } }
+      if (target === -1) finish(all);
+      else { setIndex(target); setTyped(''); }
+    }, 2000);
+  }, [q, checked, answers, index, questions.length, finish]);
 
   useEffect(() => { if (q && !qt.o && !checked) inputRef.current?.focus(); }, [q, qt, checked]);
 
-  // Keyboard: 1–4 pick, Enter checks / continues.
+  // Keyboard: 1–4 answer, Enter submits a typed answer, arrows move between questions.
   useEffect(() => {
     if (done) return undefined;
     const onKey = (e) => {
-      if (e.target.tagName === 'INPUT' && e.key !== 'Enter') return;
-      if (qt?.o && !checked && /^[1-9]$/.test(e.key) && Number(e.key) <= qt.o.length) setChoice(Number(e.key) - 1);
-      if (e.key === 'Enter') { e.preventDefault(); if (checked) next(); else check(); }
+      if (e.target.tagName === 'INPUT') { if (e.key === 'Enter') { e.preventDefault(); answer(typed.trim()); } return; }
+      if (qt?.o && !checked && /^[1-9]$/.test(e.key) && Number(e.key) <= qt.o.length) answer(Number(e.key) - 1);
+      if (e.key === 'ArrowRight') go(index + 1);
+      if (e.key === 'ArrowLeft') go(index - 1);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [q, qt, checked, check, next, done]);
+  }, [qt, checked, answer, go, index, typed, done]);
 
-  const restart = () => { setRound((r) => r + 1); setIndex(0); setAnswers([]); setChecked(false); setChoice(null); setTyped(''); setDone(false); setSeconds(0); };
+  const restart = () => { clearTimeout(timer.current); setPending(false); setRound((r) => r + 1); setIndex(0); setAnswers([]); setTyped(''); setDone(false); setSeconds(0); };
 
   if (done) {
     const score = questions.filter((qq, i) => isRight(qq, answers[i])).length;
@@ -217,30 +234,40 @@ function Runner({ test, t, lang }) {
         <span className="lm-ttitle">{test.icon} {L(test.title, lang)}</span>
         <span className="lm-ttime">⏱ {fmtTime(seconds)}</span>
       </div>
-      <div className="lm-tprogress"><i style={{ width: `${((index + (checked ? 1 : 0)) / questions.length) * 100}%` }} /></div>
+      <div className="lm-tprogress"><i style={{ width: `${(answeredCount / questions.length) * 100}%` }} /></div>
+      <nav className="lm-tdots" aria-label={t.nav}>
+        {questions.map((qq, i) => {
+          const a = answers[i];
+          const st = a === undefined ? '' : isRight(qq, a) ? ' right' : ' wrong';
+          return (
+            <button key={i} type="button" className={`${st}${i === index ? ' cur' : ''}`} aria-current={i === index ? 'step' : undefined} onClick={() => go(i)}>{i + 1}</button>
+          );
+        })}
+      </nav>
       <div className="lm-tcard">
         <div className="lm-tcount">{t.qOf(index + 1, questions.length)}</div>
         <h2 className="lm-tq">{qt.q}</h2>
         {qt.o ? (
           <div className="lm-topts" role="radiogroup">
             {qt.o.map((opt, i) => {
-              const state = checked ? (i === q.a ? 'right' : i === choice ? 'wrong' : 'dim') : i === choice ? 'sel' : '';
+              const state = checked ? (i === q.a ? 'right' : i === given ? 'wrong' : 'dim') : '';
               return (
-                <button key={i} type="button" role="radio" aria-checked={i === choice} disabled={checked}
-                  className={`lm-topt ${state}`} onClick={() => setChoice(i)}>
+                <button key={i} type="button" role="radio" aria-checked={i === given} disabled={checked}
+                  className={`lm-topt ${state}`} onClick={() => answer(i)}>
                   <span className="k">{String.fromCharCode(65 + i)}</span>
                   <span className="txt">{opt}</span>
                   {checked && i === q.a && <span className="mark">✓</span>}
-                  {checked && i === choice && i !== q.a && <span className="mark">✕</span>}
+                  {checked && i === given && i !== q.a && <span className="mark">✕</span>}
                 </button>
               );
             })}
           </div>
         ) : (
           <div className="lm-tnum">
-            <input ref={inputRef} inputMode="decimal" placeholder={t.typeNumber} value={typed} disabled={checked}
+            <input ref={inputRef} inputMode="decimal" placeholder={t.typeNumber} value={checked ? given : typed} disabled={checked}
               onChange={(e) => setTyped(e.target.value)} className={checked ? (ok ? 'right' : 'wrong') : ''} />
             {q.unit && <span>{q.unit}</span>}
+            {!checked && <button type="button" className="lm-tbtn primary" onClick={() => answer(typed.trim())} disabled={!typed.trim()}>{t.check}</button>}
           </div>
         )}
         {checked && (
@@ -248,14 +275,18 @@ function Runner({ test, t, lang }) {
             <b>{ok ? t.correct : t.wrong}</b>
             {!ok && <span className="ans">{t.answer(rightText(q, lang))}</span>}
             {qt.e && <p>{qt.e}</p>}
+            {pending && <span className="auto"><i />{t.autoNext}</span>}
           </div>
         )}
         <div className="lm-tfoot">
-          <span className="hint">{t.keys}</span>
-          {checked ? (
-            <button type="button" className="lm-tbtn primary" onClick={next}>{index + 1 >= questions.length ? t.finish : t.next} →</button>
+          <button type="button" className="lm-tbtn" onClick={() => go(index - 1)} disabled={index === 0}>← {t.prev}</button>
+          <span className="hint">{answeredCount < questions.length ? t.unanswered(questions.length - answeredCount) : t.keys}</span>
+          {answeredCount === questions.length ? (
+            <button type="button" className="lm-tbtn primary" onClick={() => finish(answers)}>{t.finish} →</button>
+          ) : index + 1 < questions.length ? (
+            <button type="button" className="lm-tbtn" onClick={() => go(index + 1)}>{checked ? t.next : t.skip} →</button>
           ) : (
-            <button type="button" className="lm-tbtn primary" onClick={check} disabled={current === null || current === ''}>{t.check}</button>
+            <button type="button" className="lm-tbtn primary" onClick={() => finish(answers)}>{t.finishNow}</button>
           )}
         </div>
       </div>
