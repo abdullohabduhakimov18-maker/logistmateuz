@@ -314,3 +314,161 @@ export function setWetness(w: number): void {
     s.mat.color.copy(s.color).multiplyScalar(1 - 0.4 * w);
   }
 }
+
+// ------------------------------------------------------------------ smooth body panels
+
+/**
+ * Skins a series of closed rings (same point count each) into one smooth surface, with optional flat
+ * caps at both ends. Normals are smoothed along and around the surface, so curved panels read as
+ * pressed sheet metal rather than stacked blocks.
+ */
+export function skin(rings: ReadonlyArray<ReadonlyArray<THREE.Vector3>>, caps = true): THREE.BufferGeometry {
+  const n = rings[0].length;
+  const pos: number[] = [], idx: number[] = [];
+  for (const ring of rings) for (const p of ring) pos.push(p.x, p.y, p.z);
+  for (let r = 0; r < rings.length - 1; r++) {
+    for (let i = 0; i < n; i++) {
+      const a = r * n + i, b = r * n + ((i + 1) % n), c = (r + 1) * n + i, d = (r + 1) * n + ((i + 1) % n);
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  const side = new THREE.BufferGeometry();
+  side.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  side.setIndex(idx);
+  side.computeVertexNormals();
+  if (!caps) return side;
+  // Caps get their own vertices so their flat normals don't bend the sides.
+  const parts = [side.toNonIndexed()];
+  for (const [ring, flip] of [[rings[0], false], [rings[rings.length - 1], true]] as const) {
+    const c = ring.reduce((acc, p) => acc.add(p), new THREE.Vector3()).multiplyScalar(1 / n);
+    const cp: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const p = ring[i], q = ring[(i + 1) % n];
+      if (flip) cp.push(c.x, c.y, c.z, p.x, p.y, p.z, q.x, q.y, q.z);
+      else cp.push(c.x, c.y, c.z, q.x, q.y, q.z, p.x, p.y, p.z);
+    }
+    const cap = new THREE.BufferGeometry();
+    cap.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3));
+    cap.computeVertexNormals();
+    parts.push(cap);
+  }
+  for (const p of parts) p.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(p.attributes.position.count * 2), 2));
+  return mergeGeometries(parts, false);
+}
+
+/** A cross-section of a body panel at one point along the vehicle (z), as a rounded rectangle. */
+export interface BodyStation {
+  z: number;
+  /** Half width. */
+  w: number;
+  y0: number;
+  y1: number;
+  /** Radius of the top corners and of the bottom corners. */
+  rTop?: number;
+  rBottom?: number;
+  /** How far the top bulges up in the middle (a crowned hood or roof). */
+  crown?: number;
+}
+
+/** A rounded-rectangle ring, counter-clockwise seen from +z, with `seg` points per corner. */
+function stationRing(s: BodyStation, seg: number): THREE.Vector3[] {
+  const rt = Math.min(s.rTop ?? 0.2, s.w * 0.95, (s.y1 - s.y0) * 0.6);
+  const rb = Math.min(s.rBottom ?? 0.05, s.w * 0.95, (s.y1 - s.y0) * 0.3);
+  const pts: THREE.Vector3[] = [];
+  const arc = (cx: number, cy: number, r: number, a0: number, a1: number) => {
+    for (let k = 0; k <= seg; k++) {
+      const a = a0 + ((a1 - a0) * k) / seg;
+      pts.push(new THREE.Vector3(cx + Math.cos(a) * r, cy + Math.sin(a) * r, s.z));
+    }
+  };
+  arc(s.w - rb, s.y0 + rb, rb, -Math.PI / 2, 0); // bottom right
+  arc(s.w - rt, s.y1 - rt, rt, 0, Math.PI / 2); // top right
+  arc(-s.w + rt, s.y1 - rt, rt, Math.PI / 2, Math.PI); // top left
+  arc(-s.w + rb, s.y0 + rb, rb, Math.PI, Math.PI * 1.5); // bottom left
+  const crown = s.crown ?? 0;
+  if (crown) for (const p of pts) if (p.y > s.y1 - rt - 1e-6) p.y += crown * Math.max(0, 1 - (p.x / s.w) ** 2);
+  return pts;
+}
+
+/**
+ * A body panel lofted through cross-sections along z (hood, cab, sleeper), interpolated smoothly
+ * between stations so its top line and sides flow instead of stepping.
+ */
+export function loft(stations: ReadonlyArray<BodyStation>, seg = 5, between = 3, caps = true): THREE.BufferGeometry {
+  // Surfaces face outwards when the stations run towards -z; flip a list given the other way.
+  if (stations[stations.length - 1].z > stations[0].z) stations = [...stations].reverse();
+  const keys: Array<keyof BodyStation> = ['z', 'w', 'y0', 'y1', 'rTop', 'rBottom', 'crown'];
+  const dense: BodyStation[] = [];
+  for (let i = 0; i < stations.length - 1; i++) {
+    const p0 = stations[Math.max(0, i - 1)], p1 = stations[i], p2 = stations[i + 1], p3 = stations[Math.min(stations.length - 1, i + 2)];
+    for (let k = 0; k < between; k++) {
+      const t = k / between, t2 = t * t, t3 = t2 * t;
+      const s = {} as Record<string, number>;
+      for (const key of keys) {
+        const v = (x: BodyStation) => (x[key] as number | undefined) ?? (key === 'rTop' ? 0.2 : key === 'rBottom' ? 0.05 : 0);
+        const a = v(p0), b = v(p1), c = v(p2), d = v(p3);
+        s[key] = 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      }
+      dense.push(s as unknown as BodyStation);
+    }
+  }
+  dense.push(stations[stations.length - 1]);
+  return skin(dense.map((s) => stationRing(s, seg)), caps);
+}
+
+/**
+ * A swept fender: a curved band following an arch over a wheel (side-view points [z, y]), from
+ * `inner` to `outer` across the truck, rolling down at its outer edge.
+ */
+export function fender(path: ReadonlyArray<readonly [number, number]>, inner: number, outer: number, thick = 0.06, roll = 0.16): THREE.BufferGeometry {
+  // Resample the path smoothly.
+  const pts: Array<[number, number]> = [];
+  for (let i = 0; i < path.length - 1; i++) {
+    const p0 = path[Math.max(0, i - 1)], p1 = path[i], p2 = path[i + 1], p3 = path[Math.min(path.length - 1, i + 2)];
+    for (let k = 0; k < 6; k++) {
+      const t = k / 6, t2 = t * t, t3 = t2 * t;
+      const c = (a: number, b: number, cc: number, d: number) => 0.5 * (2 * b + (-a + cc) * t + (2 * a - 5 * b + 4 * cc - d) * t2 + (-a + 3 * b - 3 * cc + d) * t3);
+      pts.push([c(p0[0], p1[0], p2[0], p3[0]), c(p0[1], p1[1], p2[1], p3[1])]);
+    }
+  }
+  pts.push([path[path.length - 1][0], path[path.length - 1][1]]);
+  // Cross-section in (x, offset along the path's outward normal): top skin, rolled lip, under skin.
+  const across: Array<[number, number]> = [];
+  const steps = 8;
+  for (let k = 0; k <= steps; k++) {
+    const f = k / steps;
+    across.push([inner + (outer - inner) * f, -roll * 0.35 * f * f]);
+  }
+  for (let k = 1; k <= 4; k++) {
+    const a = (k / 4) * Math.PI * 0.5;
+    across.push([outer + Math.sin(a) * 0.04, -roll * 0.35 - (1 - Math.cos(a)) * roll]);
+  }
+  const lip = across.length;
+  for (let k = lip - 1; k >= 0; k--) {
+    const [x, o] = across[k];
+    across.push([x - (k >= steps ? thick : 0), o - thick]);
+  }
+  const rings = pts.map(([z, y], i) => {
+    const [za, ya] = pts[Math.max(0, i - 1)], [zb, yb] = pts[Math.min(pts.length - 1, i + 1)];
+    const tz = zb - za, ty = yb - ya, len = Math.hypot(tz, ty) || 1;
+    const nz = -ty / len, ny = tz / len; // outward (up) normal in the side view
+    const up = ny < 0 ? -1 : 1;
+    return across.map(([x, o]) => new THREE.Vector3(x, y + ny * o * up, z + nz * o * up));
+  });
+  return skin(rings, true);
+}
+
+/** A copy of a geometry mirrored left-right, with its triangles turned so they still face outwards. */
+export function mirrorX(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = geo.index ? geo.toNonIndexed() : geo.clone();
+  const pos = g.attributes.position as THREE.BufferAttribute, nor = g.attributes.normal as THREE.BufferAttribute | undefined;
+  for (let i = 0; i < pos.count; i++) { pos.setX(i, -pos.getX(i)); if (nor) nor.setX(i, -nor.getX(i)); }
+  for (const attr of Object.values(g.attributes) as THREE.BufferAttribute[]) {
+    const a = attr.array as Float32Array, k = attr.itemSize;
+    for (let t = 0; t < attr.count; t += 3) {
+      for (let c = 0; c < k; c++) { const i1 = (t + 1) * k + c, i2 = (t + 2) * k + c; const tmp = a[i1]; a[i1] = a[i2]; a[i2] = tmp; }
+    }
+    attr.needsUpdate = true;
+  }
+  return g;
+}

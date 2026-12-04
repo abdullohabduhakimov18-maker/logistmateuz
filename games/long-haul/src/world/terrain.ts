@@ -3,7 +3,8 @@ import { CITY_HALF } from '../core/city';
 import { MOBILE } from '../core/config';
 import { PaintedTexture, normalMapFromHeight, tileNoise } from '../core/gfx';
 import { fbm, smoothstep } from '../core/noise';
-import { LAKE, ROAD_HALF_WIDTH, type Region } from '../core/region';
+import { LAKE, LAKES, ROAD_HALF_WIDTH, type Region } from '../core/region';
+import { isWinter, onSeasonChange } from '../core/season';
 
 const SIZE = 3600;
 const CELLS = MOBILE ? 150 : 240;
@@ -84,6 +85,10 @@ export class Terrain {
     this.far = new THREE.Mesh(ringGeometry(SIZE * 0.47, 14000, 64), new THREE.MeshStandardMaterial({ color: 0x5f7346, roughness: 1 }));
     this.far.position.y = FAR_LEVEL - 1;
     scene.add(this.far);
+    const paintFar = () => (this.far.material as THREE.MeshStandardMaterial).color.set(isWinter() ? 0xe6ebef : 0x5f7346);
+    paintFar();
+    // A new season repaints the land: rebuild the patch around the truck on the next update.
+    onSeasonChange(() => { paintFar(); this.centre = { x: Number.NaN, z: Number.NaN }; });
   }
 
   /** When the current slice of rebuilding must hand back to the frame. */
@@ -152,6 +157,10 @@ export class Terrain {
       c.lerp(rock, smoothstep(0.1, 0.28, slope));
       const dl = Math.hypot(x - LAKE.x, z - LAKE.z);
       if (dl < LAKE.radius + 60) c.lerp(shore, smoothstep(LAKE.radius + 60, LAKE.radius, dl));
+      for (const l of LAKES) {
+        const d = Math.hypot(x - l.x, z - l.z);
+        if (d < l.radius + 45) c.lerp(shore, smoothstep(l.radius + 45, l.radius + 5, d));
+      }
       if (p.road[v]) c.lerp(gravel, 0.7);
       // Snow lies on high ground and in the cold country round the lake, thinner on steep rock.
       const s = this.region.snow(x, z, y) * (1 - smoothstep(0.25, 0.5, slope) * 0.6);

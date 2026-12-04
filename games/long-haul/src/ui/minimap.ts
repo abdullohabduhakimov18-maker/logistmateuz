@@ -1,6 +1,7 @@
 import { CITY_HALF, LINES, lineAt, type City } from '../core/city';
 import { ROAD_HALF } from '../core/config';
-import { LAKE, type Region } from '../core/region';
+import { LAKE, LAKES, type Region } from '../core/region';
+import { isWinter } from '../core/season';
 
 
 /** A heading-up GPS map of the streets around the truck, with the route and destination. */
@@ -32,12 +33,15 @@ export class Minimap {
     ctx.rotate(heading);
     ctx.scale(scale, scale);
     ctx.translate(-x, -z);
-    ctx.fillStyle = '#5d6b55';
+    const winter = isWinter();
+    ctx.fillStyle = winter ? '#aeb8bf' : '#5d6b55';
     ctx.fillRect(x - RANGE * 1.5, z - RANGE * 1.5, RANGE * 3, RANGE * 3);
-    // The frozen lake, country roads and depots.
+    // The frozen lake, the open lakes (frozen in winter), country roads and depots.
     ctx.fillStyle = '#cfe3ee';
     ctx.beginPath(); ctx.arc(LAKE.x, LAKE.z, LAKE.radius, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#e4dfd2';
+    ctx.fillStyle = winter ? '#d7e8f1' : '#3f7fa0';
+    for (const l of LAKES) { ctx.beginPath(); ctx.arc(l.x, l.z, l.radius, 0, Math.PI * 2); ctx.fill(); }
+    ctx.strokeStyle = winter ? '#59636c' : '#e4dfd2';
     ctx.lineCap = ctx.lineJoin = 'round';
     ctx.lineWidth = 12;
     // Only what is on the map: everything else is skipped.

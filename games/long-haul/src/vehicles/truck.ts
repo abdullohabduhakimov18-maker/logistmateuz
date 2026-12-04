@@ -24,19 +24,22 @@ export interface DriveContext {
 export type Indicator = 'left' | 'right' | 'hazard' | null;
 
 const GRAVITY = 9.81;
-const SHIFT_TIME = 0.32;
+const SHIFT_TIME = 0.2;
 const HITCH = 2.2;
 const TRAILER_BOX = TRAILER_REAR_Z;
 const RPM_PER_MS = (ratio: number) => (ratio * FINAL_DRIVE * 60) / (2 * Math.PI * WHEEL_RADIUS);
 
 /** Torque curve of a 13-litre diesel, N·m at full load. */
+/** Torque curve of a big-bore diesel, tuned up for lively pulling (about 1.5x a stock rating). */
+const TORQUE_BOOST = 1.5;
 function engineTorque(rpm: number): number {
-  if (rpm < 600) return 1400;
-  if (rpm < 1000) return 1400 + ((rpm - 600) / 400) * 1600;
-  if (rpm < 1450) return 3000;
-  if (rpm < 1900) return 3000 - ((rpm - 1450) / 450) * 700;
-  if (rpm < REDLINE_RPM) return 2300 - ((rpm - 1900) / 200) * 500;
-  return 0;
+  let t = 0;
+  if (rpm < 600) t = 1400;
+  else if (rpm < 1000) t = 1400 + ((rpm - 600) / 400) * 1600;
+  else if (rpm < 1450) t = 3000;
+  else if (rpm < 1900) t = 3000 - ((rpm - 1450) / 450) * 700;
+  else if (rpm < REDLINE_RPM) t = 2300 - ((rpm - 1900) / 200) * 500;
+  return t * TORQUE_BOOST;
 }
 
 /**
@@ -301,7 +304,7 @@ export class Truck {
     const wantBrake = input.brake ? 1 : 0;
     const gasPedal = this.reverse ? wantBrake : wantGas;
     const brakePedal = this.reverse ? (input.throttle ? 1 : 0) : wantBrake;
-    this.throttle += (gasPedal - this.throttle) * (1 - Math.exp(-dt * (gasPedal ? 2.2 : 4)));
+    this.throttle += (gasPedal - this.throttle) * (1 - Math.exp(-dt * (gasPedal ? 5.5 : 6)));
     this.brakeLevel += (brakePedal - this.brakeLevel) * (1 - Math.exp(-dt * (brakePedal ? 3.5 : 6)));
     if (this.lastBrake > 0.35 && this.brakeLevel < 0.1) this.airRelease = true;
 
@@ -314,7 +317,7 @@ export class Truck {
     // Reverse: hold S at a standstill. W at a standstill selects drive again.
     if (!this.reverse && input.brake && Math.abs(v) < 0.2) {
       this.reverseHold += dt;
-      if (this.reverseHold > 0.6) { this.reverse = true; this.throttle = 0; }
+      if (this.reverseHold > 0.3) { this.reverse = true; this.throttle = 0; this.brakeLevel = 0; }
     } else this.reverseHold = 0;
     if (this.reverse && input.throttle && v > -0.2) { this.reverse = false; this.throttle = 0; this.brakeLevel = 0; }
 
@@ -329,20 +332,22 @@ export class Truck {
     const slipping = wheelRpm < 950 && this.throttle > 0.02; // the automated clutch slips to pull away
     const engineRpm = shifting ? Math.max(IDLE_RPM, wheelRpm * 0.8) : Math.max(IDLE_RPM, slipping ? Math.max(wheelRpm, 900 + this.throttle * 300) : wheelRpm);
 
-    // Driving force, with the 90 km/h limiter and the tyres' traction limit.
+    // Driving force, with the speed governor and the tyres' traction limit.
     let drive = 0;
     if (!shifting && this.throttle > 0.01 && !this.parkingBrake) {
-      const limiter = this.reverse ? clamp((5 + v) / 1, 0, 1) : clamp((SPEED_LIMITER + 0.3 - v) / 0.6, 0, 1);
+      const limiter = this.reverse ? clamp((4.5 + v) / 1, 0, 1) : clamp((SPEED_LIMITER + 0.3 - v) / 0.6, 0, 1);
       const torque = engineTorque(engineRpm) * this.throttle * limiter * this.torqueScale;
       drive = (torque * ratio * FINAL_DRIVE * 0.92) / WHEEL_RADIUS;
-      drive = Math.min(drive, ctx.grip * 0.7 * GRAVITY * mass * 0.45);
-      if (this.reverse) drive = -drive * 0.6;
+      drive = Math.min(drive, ctx.grip * 0.7 * GRAVITY * mass * 0.6);
+      if (this.reverse) drive = -drive * 0.8;
     }
 
     // Everything that resists motion.
     let resist = 0.0065 * GRAVITY * mass + 0.5 * 1.2 * 0.62 * 9.5 * v * v;
     resist += this.brakeLevel * mass * 7.2 * Math.min(1, ctx.grip * this.brakeScale) * (this.air < 5.5 ? 0.6 : 1);
     if (this.parkingBrake || this.springBrakes) resist += mass * 4.5;
+    // In reverse the rig comes to a stop by itself once you let go of S.
+    if (this.reverse && this.throttle < 0.05) resist += mass * 2.6;
     if (this.engineBrake && !this.reverse && !shifting && this.throttle < 0.05 && Math.abs(v) > 1.5) {
       resist += ((2600 * ratio * FINAL_DRIVE * clamp(engineRpm / 1900, 0.3, 1)) / WHEEL_RADIUS) * 0.55;
     }
@@ -365,7 +370,12 @@ export class Truck {
     this.steer += clamp(steerInput - this.steer, -steerRate * dt, steerRate * dt);
     const lock = 0.75 / (1 + Math.abs(this.speed) * 0.09); // about 43° at walking pace
     // Positive steer turns right, which lowers the heading.
-    const target = -(this.speed * Math.tan(this.steer * lock)) / WHEELBASE;
+    const steerYaw = -(this.speed * Math.tan(this.steer * lock)) / WHEELBASE;
+    // Backing up: A sends the back of the rig left and D right, as the keys suggest. The trailer
+    // takes the steering and the tractor follows it, so the rig does not jack-knife.
+    const reversing = this.reverse && this.speed < 0;
+    const articulation0 = wrapAngle(this.heading - this.trailerHeading);
+    const target = reversing ? -articulation0 * (-this.speed / 4.5) : steerYaw;
     this.yawRate += (target - this.yawRate) * (1 - Math.exp(-dt * 6));
     let yawRate = this.yawRate;
     const lateralG = Math.abs(yawRate * this.speed);
@@ -400,7 +410,10 @@ export class Truck {
 
     // Trailer kinematics: stable going forward, unstable in reverse (it jack-knifes if neglected).
     const articulation = wrapAngle(this.heading - this.trailerHeading);
-    this.trailerHeading = wrapAngle(this.trailerHeading + (this.speed / TRAILER_LENGTH) * Math.sin(articulation) * dt);
+    const trailerYaw = reversing
+      ? -(this.speed * Math.tan(this.steer * lock)) / (TRAILER_LENGTH * 0.9)
+      : (this.speed / TRAILER_LENGTH) * Math.sin(articulation);
+    this.trailerHeading = wrapAngle(this.trailerHeading + trailerYaw * dt);
     const after = wrapAngle(this.heading - this.trailerHeading);
     if (Math.abs(after) > 1.45) {
       this.trailerHeading = wrapAngle(this.heading - Math.sign(after) * 1.45);

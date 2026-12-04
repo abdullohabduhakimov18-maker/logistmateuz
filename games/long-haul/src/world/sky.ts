@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isWinter } from '../core/season';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { MOBILE } from '../core/config';
 import { Environment } from '../core/environment';
@@ -34,6 +35,7 @@ export class Atmosphere {
   private readonly clouds = new THREE.Group();
   private readonly stars: THREE.Points;
   private readonly rain: THREE.LineSegments;
+  private snowClock = 0;
   private readonly rainPos: Float32Array;
   private readonly fog: THREE.Fog;
   /** Environment maps keyed by `${hour}:${overcast}`. */
@@ -209,19 +211,29 @@ export class Atmosphere {
       m.color.setScalar(shade);
     }
 
-    // Rain streaks falling around the camera.
+    // Rain streaks falling around the camera; in winter, snowflakes drifting down instead.
+    const snowing = isWinter();
     const rainMat = this.rain.material as THREE.LineBasicMaterial;
-    rainMat.opacity = 0.42 * env.rain;
-    rainMat.color.setScalar(0.75 - dark * 0.55);
+    rainMat.opacity = (snowing ? 0.85 : 0.42) * env.rain;
+    rainMat.color.setScalar(snowing ? 0.97 - dark * 0.5 : 0.75 - dark * 0.55);
     this.rain.visible = env.rain > 0.02;
     if (this.rain.visible) {
-      const fall = dt * 17;
+      this.snowClock += dt;
+      const fall = dt * (snowing ? 2.4 : 17);
+      const streak = snowing ? 0.09 : 0.7;
       for (let i = 0; i < RAIN_DROPS; i++) {
         const k = i * 6;
-        let y = this.rainPos[k + 1] - fall;
+        let y = this.rainPos[k + 1] - fall * (snowing ? 0.7 + (i % 7) * 0.08 : 1);
         if (y < 0) y += RAIN_BOX.y;
         this.rainPos[k + 1] = y;
-        this.rainPos[k + 4] = y - 0.7;
+        this.rainPos[k + 4] = y - streak;
+        if (snowing) {
+          // Flakes sway sideways as they fall.
+          let x = this.rainPos[k] + Math.sin(this.snowClock * 0.9 + i) * dt * 0.7 + dt * 0.35;
+          if (x > RAIN_BOX.x / 2) x -= RAIN_BOX.x;
+          this.rainPos[k] = x;
+          this.rainPos[k + 3] = x + 0.04;
+        }
       }
       this.rain.geometry.attributes.position.needsUpdate = true;
       this.rain.position.set(camera.position.x, camera.position.y - RAIN_BOX.y / 2, camera.position.z);

@@ -27,9 +27,9 @@ export const FAQ = [
     id: 'states-count',
     test: (q) => /how many (us |american )?states|сколько штатов|nechta shtat/.test(q),
     text: {
-      en: 'The US has **50 states**, plus Washington, D.C. (a federal district). The State Match game covers all 50 states and D.C., with their abbreviations and capitals.',
-      ru: 'В США **50 штатов** плюс Вашингтон, округ Колумбия (федеральный округ). Игра State Match охватывает все 50 штатов и округ Колумбия, с сокращениями и столицами.',
-      uz: "AQShda **50 ta shtat** va Vashington, Kolumbiya okrugi (federal okrug) bor. State Match o'yini barcha 50 shtat va okrugni qisqartma va poytaxtlari bilan o'z ichiga oladi.",
+      en: 'The US has **50 states**, plus Washington, D.C. (a federal district). The State Match game covers all 50 states, with their abbreviations and capitals.',
+      ru: 'В США **50 штатов** плюс Вашингтон, округ Колумбия (федеральный округ). Игра State Match охватывает все 50 штатов с сокращениями и столицами.',
+      uz: "AQShda **50 ta shtat** va Vashington, Kolumbiya okrugi (federal okrug) bor. State Match o'yini barcha 50 shtatni qisqartma va poytaxtlari bilan o'z ichiga oladi.",
     },
     links: ['mapping-game', 'map'],
   },

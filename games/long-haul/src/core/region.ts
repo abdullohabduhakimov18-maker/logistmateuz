@@ -3,6 +3,7 @@ import type { Rect } from './city';
 import { makeDepot, type Depot, type Side } from './depot';
 import { seededRandom } from './noise';
 import { fbm, ridged, smoothstep } from './noise';
+import { isWinter } from './season';
 
 /**
  * The country around Denver, scaled down about 25 times: interstates north to Fort Collins and
@@ -52,7 +53,7 @@ function distToLine(pts: Array<[number, number]>, x: number, z: number, cutoff: 
  * Rockies, high country around Lake Dillon, then down to the Grand Valley and the canyon country
  * of Utah; Raton Mesa on the New Mexico line.
  */
-export function natural(x: number, z: number): number {
+function rawNatural(x: number, z: number): number {
   const fromCity = Math.max(Math.abs(x), Math.abs(z)) - CITY_HALF;
   const amp = smoothstep(0, 1500, fromCity) * 30;
   let h = (fbm(x * 0.0012 + 7, z * 0.0012 - 3, 4) - 0.45) * 2 * amp + (fbm(x * 0.005, z * 0.005, 3) - 0.5) * amp * 0.35;
@@ -69,6 +70,33 @@ export function natural(x: number, z: number): number {
   // Lake Dillon sits in a broad basin.
   const dl = Math.hypot(x - LAKE.x, z - LAKE.z);
   if (dl < LAKE.radius + 900) h = LAKE.level + 4 + (h - LAKE.level - 4) * smoothstep(LAKE.radius, LAKE.radius + 900, dl);
+  return h;
+}
+
+/**
+ * Open lakes and reservoirs the highways cross on long bridges: open water in summer, frozen in
+ * winter. Each sits in a gentle basin; its water level is a little below the surrounding land.
+ */
+export interface Lake { name: string; x: number; z: number; radius: number; level: number }
+export const LAKES: Lake[] = ([
+  ['Jackson Lake', 9250, -3200, 330],
+  ['Bonny Reservoir', 9250, 1850, 300],
+  ['Pueblo Reservoir', -150, 7750, 280],
+] as Array<[string, number, number, number]>).map(([name, x, z, radius]) => ({ name, x, z, radius, level: Math.round(rawNatural(x, z) - 4) }));
+
+/** The open lake at (x, z), counting `margin` metres of shore, if any. */
+export function lakeAt(x: number, z: number, margin = 0): Lake | null {
+  for (const l of LAKES) if (Math.hypot(x - l.x, z - l.z) < l.radius + margin) return l;
+  return null;
+}
+
+/** The landscape with the lake basins pressed into it (their water surface is drawn separately). */
+export function natural(x: number, z: number): number {
+  let h = rawNatural(x, z);
+  for (const l of LAKES) {
+    const d = Math.hypot(x - l.x, z - l.z);
+    if (d < l.radius + 500) h = l.level + 1.5 + (h - l.level - 1.5) * smoothstep(l.radius, l.radius + 500, d);
+  }
   return h;
 }
 
@@ -109,7 +137,7 @@ export class RegionalRoad {
   readonly hs: number[] = [];
   readonly sections: Section[] = [];
   /** Spans carried on bridges (over rivers and creeks). */
-  readonly bridges: Array<{ from: number; to: number; river: string }> = [];
+  readonly bridges: Array<{ from: number; to: number; river: string; lake?: boolean }> = [];
   length = 0;
   /** The network places at each end: 'CITY', a junction id, or the id of the depot it serves. */
   from = 'CITY';
@@ -155,7 +183,11 @@ export class RegionalRoad {
   /** Builds the elevation profile: smoothed terrain, pinned at both ends, grade-limited, level on ice. */
   profile(startY: number, endY: number, maxGrade = 0.075): void {
     const n = this.xs.length;
-    const raw = this.xs.map((x, i) => (this.onIce(i * SAMPLE) ? LAKE.level : natural(x, this.zs[i])));
+    const raw = this.xs.map((x, i) => {
+      if (this.onIce(i * SAMPLE)) return LAKE.level;
+      const lake = lakeAt(x, this.zs[i], 60);
+      return lake ? lake.level + 9 : natural(x, this.zs[i]); // bridge decks ride high over open water
+    });
     // Roads stay out of the river valleys: they cross them on bridges.
     const smooth: number[] = [];
     const W = 40;
@@ -199,7 +231,10 @@ export class RegionalRoad {
   limit(t: number): number {
     const s = this.section(t);
     if (!s) return 75;
-    return s.kind === 'ice' ? 30 : 45;
+    if (s.kind === 'ice') return 30;
+    // Interstates through the mountains are posted 55 for trucks; towns and the mountain pass roads 45.
+    if (s.kind === 'mountain' && this.id.startsWith('i')) return 55;
+    return 45;
   }
 
   /** Index of the distance `t` along the road closest to the length where the section with `kind` starts. */
@@ -359,13 +394,14 @@ export class Region {
       let start = -1;
       for (let i = 0; i <= road.xs.length; i++) {
         const x = road.xs[i], z = road.zs[i];
-        const overRiver = i < road.xs.length && RIVERS.some((r) => distToLine(r.points, x, z, r.valley + 40) < r.valley + 25);
+        const overRiver = i < road.xs.length && (RIVERS.some((r) => distToLine(r.points, x, z, r.valley + 40) < r.valley + 25) || !!lakeAt(x, z, 25));
         const above = overRiver && !road.onIce(i * SAMPLE) && road.ys[i] - carved(x, z) > 2.5;
         if (above && start < 0) start = i;
         if (!above && start >= 0) {
           const mid = Math.floor((start + i) / 2);
+          const lake = LAKES.find((l) => road.xs.slice(start, i).some((lx, k) => Math.hypot(lx - l.x, road.zs[start + k] - l.z) < l.radius + 25));
           const river = RIVERS.reduce((best, r) => (distToLine(r.points, road.xs[mid], road.zs[mid], 1e6) < distToLine(best.points, road.xs[mid], road.zs[mid], 1e6) ? r : best), RIVERS[0]);
-          road.bridges.push({ from: Math.max(0, start * SAMPLE - 10), to: Math.min(road.length, (i - 1) * SAMPLE + 10), river: river.name });
+          road.bridges.push({ from: Math.max(0, start * SAMPLE - 10), to: Math.min(road.length, (i - 1) * SAMPLE + 10), river: lake ? lake.name : river.name, ...(lake ? { lake: true } : {}) });
           start = -1;
         }
       }
@@ -536,6 +572,13 @@ export class Region {
       h = lakeBed + (h - lakeBed) * smoothstep(LAKE.radius, LAKE.radius + 300, dl);
       if (!bed && dl < LAKE.radius) h = Math.max(h, LAKE.level);
     }
+    for (const l of LAKES) {
+      const d = Math.hypot(x - l.x, z - l.z);
+      if (d > l.radius + 60) continue;
+      // A bed under the water; in winter the ice carries you, in summer you sink to the bottom.
+      if (d < l.radius) h = Math.min(h, l.level - 1 - 6 * (1 - d / l.radius));
+      if (!bed && d < l.radius && isWinter()) h = Math.max(h, l.level);
+    }
     for (const d of this.pads) {
       const ox = Math.max(d.x0 - x, 0, x - d.x1), oz = Math.max(d.z0 - z, 0, z - d.z1);
       if (ox > 90 || oz > 90) continue;
@@ -580,14 +623,29 @@ export class Region {
   onIce(x: number, z: number): boolean { return Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.radius; }
 
   /** 0..1: how snowy the ground is (the high Rockies and Raton Pass, and around the frozen lake). */
-  snow(x: number, z: number, y: number): number {
+  /** 0..1: year-round snow (the high Rockies, Raton Pass and round the frozen lake), whatever the season. */
+  mountainSnow(x: number, z: number, y: number): number {
     return Math.max(smoothstep(300, 430, y), smoothstep(1900, 1200, Math.hypot(x - LAKE.x, z - LAKE.z)));
+  }
+
+  snow(x: number, z: number, y: number): number {
+    const mountains = this.mountainSnow(x, z, y);
+    if (!isWinter()) return mountains;
+    // Winter: snow lies everywhere beyond the city streets.
+    return Math.max(mountains, 0.92 * smoothstep(CITY_HALF - 40, CITY_HALF + 220, Math.max(Math.abs(x), Math.abs(z))));
   }
 
   /** Tyre grip here, given whether winter tyres are fitted. */
   grip(x: number, z: number, y: number, winterTyres: boolean): number {
     if (this.onIce(x, z)) return winterTyres ? 0.5 : 0.2;
-    const s = this.snow(x, z, y);
+    let s = this.snow(x, z, y);
+    // Highways are ploughed in winter: packed snow on the lanes, not the deep stuff of the high passes.
+    if (isWinter() && s < 0.95) {
+      const n = this.nearest(x, z, 12);
+      // Bridge decks freeze before the road does.
+      if (n && n.distance < ROAD_HALF_WIDTH + 1.5) s = n.road.onBridge(n.t) ? 0.72 : Math.min(s, 0.55);
+    }
+    if (lakeAt(x, z) && isWinter()) return winterTyres ? 0.55 : 0.25; // a frozen lake, off the bridge
     return 1 - s * (winterTyres ? 0.15 : 0.45);
   }
 

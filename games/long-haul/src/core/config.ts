@@ -12,7 +12,7 @@ export const CURB_HEIGHT = 0.15;
 /** Truck and drivetrain. */
 export const TRACTOR_MASS = 8000; // kg
 export const TRAILER_MASS = 7000; // kg, empty
-export const SPEED_LIMITER = 33.6; // m/s: governed to 75 mph
+export const SPEED_LIMITER = 38; // m/s: governed to 85 mph
 export const WHEELBASE = 5.6; // American conventional: front axle set forward under the hood
 export const WHEEL_RADIUS = 0.53;
 /** A 10.4 m city semi-trailer (a full-length 13.6 m trailer is unwieldy in town). */

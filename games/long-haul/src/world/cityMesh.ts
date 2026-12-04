@@ -9,6 +9,7 @@ import {
   standard, tileNoise,
 } from '../core/gfx';
 import { fbm } from '../core/noise';
+import { isWinter, onSeasonChange } from '../core/season';
 import { CAR_PAINT, buildCar } from '../vehicles/models';
 import { seededRandom } from '../core/noise';
 import { broadleafGeometry } from './vegetation';
@@ -418,7 +419,18 @@ export class CityMesh {
     );
     if (!stalls.empty) this.group.add(mesh(stalls.build(), registerWetSurface(new THREE.MeshStandardMaterial({ color: 0xeeeee6, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }))));
     this.parkedCars();
-    if (!grass.empty) this.group.add(mesh(grass.build(), new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 })), mesh(paths.build(), standard(0xb9a98c, 0.95)));
+    // Parks lie under snow in winter.
+    const lawn = new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 });
+    const paintLawn = () => {
+      const winter = isWinter();
+      lawn.map = winter ? null : grassTex;
+      lawn.color.set(winter ? 0xeef2f6 : 0xffffff);
+      lawn.roughness = winter ? 0.85 : 1;
+      lawn.needsUpdate = true;
+    };
+    paintLawn();
+    onSeasonChange(paintLawn);
+    if (!grass.empty) this.group.add(mesh(grass.build(), lawn), mesh(paths.build(), standard(0xb9a98c, 0.95)));
     this.trees(parkTrees, 1.0);
   }
 

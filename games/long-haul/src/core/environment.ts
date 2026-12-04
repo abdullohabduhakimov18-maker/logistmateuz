@@ -1,4 +1,5 @@
 import { TIME_SCALE } from './config';
+import { isWinter } from './season';
 import { rand } from './math';
 import { smoothstep } from './noise';
 
@@ -32,7 +33,8 @@ export class Environment {
     this.nextChange -= dt;
     if (this.nextChange <= 0) {
       const r = Math.random();
-      this.setWeather(r < 0.5 ? 'clear' : r < 0.75 ? 'cloudy' : 'rain');
+      // Winter brings more grey days and snow showers ("rain" falls as snow then).
+      this.setWeather(isWinter() ? (r < 0.3 ? 'clear' : r < 0.6 ? 'cloudy' : 'rain') : (r < 0.5 ? 'clear' : r < 0.75 ? 'cloudy' : 'rain'));
       this.nextChange = rand(360, 900);
     }
     const ease = 1 - Math.exp(-dt / 25);

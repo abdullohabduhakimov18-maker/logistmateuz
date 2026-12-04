@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import type { Career, Upgrade } from '../core/career';
 import { LOGO_URL } from '../core/brand';
 import { PLACE_INFO, type Job, type JobOffer } from '../core/jobs';
@@ -9,7 +10,7 @@ type Child = Node | string;
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', ...children: Child[]): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   if (className) node.className = className;
-  node.append(...children);
+  node.append(...children.map((c) => (typeof c === 'string' ? tr(c) : c)));
   return node;
 }
 
@@ -171,7 +172,7 @@ export class Hud {
   setIntroCaption(text: string): void {
     this.introCaption.classList.remove('show');
     void this.introCaption.offsetWidth;
-    this.introCaption.textContent = text;
+    this.introCaption.textContent = tr(String(text));
     this.introCaption.classList.add('show');
   }
 
@@ -229,9 +230,9 @@ export class Hud {
   }
 
   showResult(title: string, stars: number, rows: ReadonlyArray<readonly [string, string]>, onNext: () => void): void {
-    this.resultTitle.textContent = title;
+    this.resultTitle.textContent = tr(String(title));
     this.resultTitle.classList.add('success');
-    this.resultStars.textContent = '★'.repeat(stars) + '☆'.repeat(5 - stars);
+    this.resultStars.textContent = tr(String('★'.repeat(stars) + '☆'.repeat(5 - stars)));
     this.resultRows.replaceChildren(...rows.map(([k, v], i) =>
       el('div', i === rows.length - 1 ? 'row tot' : 'row', el('span', '', k), el('b', '', v))));
     this.resultButton.onclick = onNext;
@@ -263,7 +264,7 @@ export class Hud {
   }
 
   toast(message: string, seconds = 2.2): void {
-    this.toastEl.textContent = message;
+    this.toastEl.textContent = tr(String(message));
     this.toastEl.classList.add('show');
     this.toastTimer = seconds;
   }
@@ -271,20 +272,20 @@ export class Hud {
   prompt(text: string): void {
     if (text === this.promptText) return;
     this.promptText = text;
-    this.promptEl.textContent = text;
+    this.promptEl.textContent = tr(String(text));
     this.promptEl.classList.toggle('show', !!text);
   }
 
   setGps(arrow: GpsArrow, text: string, distance: string): void {
-    this.gpsArrow.textContent = ARROWS[arrow];
-    this.gpsText.textContent = text;
-    this.gpsDist.textContent = distance;
+    this.gpsArrow.textContent = tr(String(ARROWS[arrow]));
+    this.gpsText.textContent = tr(String(text));
+    this.gpsDist.textContent = tr(String(distance));
   }
 
   setStatus(clock: string, place: string, weather: string): void {
-    this.statusClock.textContent = clock;
-    this.statusPlace.textContent = place;
-    this.statusWeather.textContent = weather;
+    this.statusClock.textContent = tr(String(clock));
+    this.statusPlace.textContent = tr(String(place));
+    this.statusWeather.textContent = tr(String(weather));
   }
 
   tick(dt: number): void {
@@ -296,21 +297,21 @@ export class Hud {
 
   /** The driving-assist badge by the speedometer: '' hides it. */
   setCruise(text: string): void {
-    if (this.cruise.textContent !== text) this.cruise.textContent = text;
+    if (this.cruise.textContent !== tr(text)) this.cruise.textContent = tr(text);
     this.cruise.classList.toggle('hidden', !text);
   }
 
   /** `now` is the game clock in seconds, for the delivery due time. */
   update(d: DashReadout, job: Job | null, metresLeft: number, now = 0): void {
-    this.speed.textContent = String(Math.round(d.kmh));
+    this.speed.textContent = tr(String(String(Math.round(d.kmh))));
     this.speed.classList.toggle('over', d.kmh > d.limit + 4);
-    this.limit.textContent = String(d.limit);
-    this.gear.textContent = d.gear;
-    this.gearMode.textContent = d.automatic ? 'auto' : 'manual';
+    this.limit.textContent = tr(String(String(d.limit)));
+    this.gear.textContent = tr(String(d.gear));
+    this.gearMode.textContent = tr(String(d.automatic ? 'auto' : 'manual'));
     this.rpm.set(((d.rpm - 500) / 1700) * 100, d.rpm > 1950);
     this.fuel.set(d.fuel, d.fuel < 15);
     this.fuelMini.set(d.fuel, d.fuel < 15);
-    if (d.fuelText !== undefined && this.fuelLabel.textContent !== d.fuelText) this.fuelLabel.textContent = d.fuelText;
+    if (d.fuelText !== undefined && this.fuelLabel.textContent !== tr(d.fuelText)) this.fuelLabel.textContent = tr(d.fuelText);
     this.air.set((d.air / 8.5) * 100, d.air < 5.5);
     this.damage.set(d.damage);
     this.icons.left.classList.toggle('on', d.indicatorLeft);
@@ -319,19 +320,19 @@ export class Hud {
     this.icons.eb.classList.toggle('on', d.engineBrake);
     this.icons.lights.classList.toggle('on', d.lights > 0);
     this.icons.lights.classList.toggle('high', d.lights > 1);
-    this.cash.textContent = formatMoney(d.money);
+    this.cash.textContent = tr(String(formatMoney(d.money)));
     if (job) {
       const remaining = job.deadline - job.elapsed;
       const pickup = job.phase === 'pickup';
-      this.jobEyebrow.textContent = pickup ? 'Pick up at' : 'Deliver to';
-      this.jobDest.textContent = pickup ? job.pickup.name : job.depot.name;
-      this.jobKm.textContent = formatMiles(metresLeft);
-      this.jobCargo.textContent = pickup
+      this.jobEyebrow.textContent = tr(String(pickup ? 'Pick up at' : 'Deliver to'));
+      this.jobDest.textContent = tr(String(pickup ? job.pickup.name : job.depot.name));
+      this.jobKm.textContent = tr(String(formatMiles(metresLeft)));
+      this.jobCargo.textContent = tr(String(pickup
         ? `${job.cargo.name} · bay ${job.pickupBay} · then to ${job.depot.name}`
-        : `${job.cargo.name} · ${formatPounds(job.cargo.tonnes)} · bay ${job.bay}`;
-      this.jobClock.textContent = remaining >= 0
+        : `${job.cargo.name} · ${formatPounds(job.cargo.tonnes)} · bay ${job.bay}`));
+      this.jobClock.textContent = tr(String(remaining >= 0
         ? `Due by ${formatTimeOfDay(now + remaining)} · ${formatDuration(remaining)} left`
-        : `Late by ${formatDuration(-remaining)}`;
+        : `Late by ${formatDuration(-remaining)}`));
       this.jobClock.classList.toggle('late', remaining < 0);
     }
   }

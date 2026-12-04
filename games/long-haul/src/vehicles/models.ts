@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BRAND_NAVY, BRAND_SKY, LOGO_ASPECT, logoImage } from '../core/brand';
 import { TRAILER_BOX_LENGTH } from '../core/config';
-import { FONT, MAT, PaintedTexture, PartBuilder, emissive, halo, paint, sideProfile, standard, wheelArch, wheelParts } from '../core/gfx';
+import { FONT, MAT, PaintedTexture, PartBuilder, emissive, fender, halo, loft, mirrorX, paint, sideProfile, standard, wheelArch, wheelParts } from '../core/gfx';
 import { pick } from '../core/math';
 
 /** Showroom colours, weighted like American roads: lots of white, black, grey and silver. */
@@ -14,6 +14,29 @@ export const CAR_PAINT = [0xf4f4f2, 0xf4f4f2, 0xe8e8e8, 0x16181b, 0x16181b, 0xa7
 export const TRACTOR_FRONT = 5.72;
 
 /**
+ * A flat window pane with rounded corners from a polygon outline (metres, in its own plane, facing +z);
+ * `grow` enlarges it outwards (for a rubber surround drawn just behind the glass).
+ */
+function pane(outline: Array<[number, number]>, radius: number, grow = 0): THREE.BufferGeometry {
+  const pts = outline.map(([x, y]) => {
+    const cx = outline.reduce((a, p) => a + p[0], 0) / outline.length, cy = outline.reduce((a, p) => a + p[1], 0) / outline.length;
+    const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy) || 1;
+    return new THREE.Vector2(x + (dx / d) * grow * 1.4, y + (dy / d) * grow * 1.4);
+  });
+  const shape = new THREE.Shape();
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const prev = pts[(i + n - 1) % n], cur = pts[i], next = pts[(i + 1) % n];
+    const a = cur.clone().add(prev.clone().sub(cur).setLength(Math.min(radius, prev.distanceTo(cur) / 2)));
+    const c = cur.clone().add(next.clone().sub(cur).setLength(Math.min(radius, next.distanceTo(cur) / 2)));
+    if (i === 0) shape.moveTo(a.x, a.y); else shape.lineTo(a.x, a.y);
+    shape.quadraticCurveTo(cur.x, cur.y, c.x, c.y);
+  }
+  shape.closePath();
+  return new THREE.ShapeGeometry(shape, 6);
+}
+
+/**
  * An American conventional tractor: a long hood with a tall chrome grille ahead of a high cab and
  * an integrated sleeper; flared front fenders with rectangular headlamps, a chrome bumper, air
  * cleaners on the cowl, twin vertical exhaust stacks, West Coast mirrors on rods, a sun visor
@@ -24,23 +47,43 @@ export function tractorBody(color: number): PartBuilder {
   const body = paint(color);
   const dark = standard(0x16181b, 0.6, 0.2);
   const b = new PartBuilder();
-  // Hood (narrower than the cab), sloping gently down to the grille.
-  b.add(sideProfile([[3.0, 1.12], [5.42, 1.12], [5.5, 1.5], [5.46, 2.06], [5.3, 2.2], [4.3, 2.3], [3.0, 2.42]], 1.62, 0.07, 1), body);
-  // Fenders flaring out over the front wheels.
-  for (const s of [-1, 1]) {
-    b.add(sideProfile([[3.25, 1.15], [3.55, 1.55], [4.0, 1.78], [4.6, 1.8], [5.15, 1.65], [5.52, 1.38], [5.55, 1.12], [5.2, 1.1], [4.95, 1.3], [4.3, 1.42], [3.65, 1.3]], 0.46, 0.05, 1), body, { x: s * 1.02 });
-  }
-  // Cab and integrated sleeper: raked windscreen, flat roof, and a raised sleeper roof behind.
-  b.add(sideProfile([[-0.55, 1.05], [3.02, 1.05], [3.02, 2.4], [2.55, 3.44], [0.95, 3.5], [0.75, 3.98], [-0.55, 3.98]], 2.48, 0.07, 1), body);
-  // Roof fairing from the cab roof to trailer height.
-  b.add(sideProfile([[-0.5, 3.94], [0.7, 3.94], [2.45, 3.46], [2.2, 3.62], [1.2, 4.18], [-0.5, 4.34]], 2.36, 0.06, 1), body);
+  // Hood (narrower than the cab): a crowned top sloping gently to the grille, rounded shoulders,
+  // tapering and rolling under at the nose.
+  b.add(loft([
+    { z: -2.98, w: 0.84, y0: 1.12, y1: 2.42, rTop: 0.34, crown: 0.04 },
+    { z: -3.7, w: 0.84, y0: 1.12, y1: 2.38, rTop: 0.34, crown: 0.05 },
+    { z: -4.5, w: 0.82, y0: 1.12, y1: 2.3, rTop: 0.33, crown: 0.05 },
+    { z: -5.1, w: 0.79, y0: 1.14, y1: 2.2, rTop: 0.3, crown: 0.04 },
+    { z: -5.38, w: 0.75, y0: 1.18, y1: 2.12, rTop: 0.28, crown: 0.03 },
+    { z: -5.47, w: 0.7, y0: 1.24, y1: 2.04, rTop: 0.24, crown: 0.02 },
+  ], 6, 4), body);
+  // Swept front fenders: a curved band over each wheel, rolling down at the outer edge.
+  const arch: Array<[number, number]> = [[-3.2, 1.12], [-3.5, 1.5], [-3.95, 1.76], [-4.55, 1.82], [-5.1, 1.68], [-5.46, 1.42], [-5.6, 1.12]];
+  const rightFender = fender(arch, 0.7, 1.3, 0.06, 0.16);
+  b.add(rightFender, body).add(mirrorX(rightFender), body);
+  // Cab and integrated sleeper in one shell: raked windscreen, a roof sweeping up into the
+  // aerodynamic sleeper roof at trailer height, generously rounded edges all round.
+  b.add(loft([
+    { z: -3.03, w: 1.22, y0: 1.05, y1: 2.4, rTop: 0.16, rBottom: 0.06 },
+    { z: -2.86, w: 1.235, y0: 1.05, y1: 2.76, rTop: 0.26, rBottom: 0.06 },
+    { z: -2.7, w: 1.24, y0: 1.05, y1: 3.1, rTop: 0.32, rBottom: 0.06 },
+    { z: -2.52, w: 1.24, y0: 1.05, y1: 3.42, rTop: 0.36, rBottom: 0.06, crown: 0.03 },
+    { z: -2.2, w: 1.24, y0: 1.05, y1: 3.64, rTop: 0.4, rBottom: 0.06, crown: 0.05 },
+    { z: -1.6, w: 1.24, y0: 1.05, y1: 4.0, rTop: 0.42, rBottom: 0.06, crown: 0.06 },
+    { z: -0.9, w: 1.24, y0: 1.05, y1: 4.2, rTop: 0.42, rBottom: 0.06, crown: 0.05 },
+    { z: 0.2, w: 1.24, y0: 1.05, y1: 4.32, rTop: 0.4, rBottom: 0.06, crown: 0.04 },
+    { z: 0.55, w: 1.22, y0: 1.07, y1: 4.3, rTop: 0.36, rBottom: 0.08, crown: 0.03 },
+  ], 6, 4), body);
   // Windscreen: two panes either side of a centre post, leaning back with the cab.
   for (const s of [-1, 1]) b.box(1.0, 1.12, 0.04, MAT.glass, { x: s * 0.53, y: 2.92, z: -2.79, rx: 0.42 }, 0.02);
   b.box(0.06, 1.14, 0.05, MAT.chrome, { y: 2.92, z: -2.8, rx: 0.42 });
   for (const s of [-1, 1]) {
-    // Door and sleeper windows.
-    b.box(0.03, 0.78, 1.02, MAT.glass, { x: s * 1.245, y: 2.86, z: -2.05 });
-    b.box(0.03, 0.42, 0.55, MAT.glass, { x: s * 1.245, y: 3.3, z: 0.05 });
+    // Door and sleeper windows: rounded glass in a black rubber surround, the door glass raked at the front.
+    const face = { x: s * 1.252, ry: s * Math.PI / 2 };
+    b.add(pane([[-0.5, -0.4], [0.52, -0.4], [0.52, 0.4], [-0.16, 0.4], [-0.5, -0.12]], 0.07, 0.035), MAT.rubber, { ...face, y: 2.86, z: -2.05 });
+    b.add(pane([[-0.5, -0.4], [0.52, -0.4], [0.52, 0.4], [-0.16, 0.4], [-0.5, -0.12]], 0.07), MAT.glass, { ...face, x: s * 1.258, y: 2.86, z: -2.05 });
+    b.add(pane([[-0.3, -0.22], [0.3, -0.22], [0.3, 0.22], [-0.3, 0.22]], 0.08, 0.035), MAT.rubber, { ...face, y: 3.3, z: 0.05 });
+    b.add(pane([[-0.3, -0.22], [0.3, -0.22], [0.3, 0.22], [-0.3, 0.22]], 0.08), MAT.glass, { ...face, x: s * 1.258, y: 3.3, z: 0.05 });
     // West Coast mirror: a tall glass on two rods off the door, a convex spot below.
     b.cylinder(0.02, 0.02, 0.5, MAT.chrome, { x: s * 1.42, y: 3.25, z: -2.86, rz: Math.PI / 2 }, 6);
     b.cylinder(0.02, 0.02, 0.5, MAT.chrome, { x: s * 1.42, y: 2.45, z: -2.86, rz: Math.PI / 2 }, 6);
@@ -80,10 +123,10 @@ export function tractorBody(color: number): PartBuilder {
     b.box(0.06, 2.6, 0.5, body, { x: s * 1.22, y: 2.65, z: 0.45 }, 0.02);
   }
   // Grille: chrome surround, dark mesh, vertical chrome bars; a small emblem bar on top.
-  b.box(1.36, 1.2, 0.08, MAT.chrome, { y: 1.62, z: -5.48 }, 0.04);
-  b.box(1.16, 1.02, 0.05, dark, { y: 1.62, z: -5.51 });
-  for (let i = -5; i <= 5; i++) b.box(0.035, 0.98, 0.04, MAT.chrome, { x: i * 0.1, y: 1.62, z: -5.53 });
-  b.box(0.5, 0.06, 0.06, MAT.chrome, { y: 2.28, z: -5.36 });
+  b.box(1.36, 1.1, 0.1, MAT.chrome, { y: 1.6, z: -5.5 }, 0.06);
+  b.box(1.16, 0.94, 0.05, dark, { y: 1.6, z: -5.54 });
+  for (let i = -5; i <= 5; i++) b.box(0.035, 0.9, 0.04, MAT.chrome, { x: i * 0.1, y: 1.6, z: -5.56 });
+  b.box(0.5, 0.06, 0.06, MAT.chrome, { y: 2.12, z: -5.44 });
   // Chrome bumper with tow pin and plate; sun visor with five amber cab lamps; roof air horns.
   b.box(2.56, 0.44, 0.32, MAT.chrome, { y: 0.78, z: -5.6 }, 0.08);
   b.box(0.18, 0.12, 0.1, dark, { y: 0.62, z: -5.78 });

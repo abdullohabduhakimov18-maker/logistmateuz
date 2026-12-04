@@ -4,7 +4,8 @@ import {
   FONT, MAT, PaintedTexture, PartBuilder, normalMapFromHeight, paintSignPanel, registerWetSurface, signMaterial, standard, tileNoise,
 } from '../core/gfx';
 import { fbm, smoothstep } from '../core/noise';
-import { LAKE, RIVERS, ROAD_HALF_WIDTH, ROAD_LANE, waterLevel, type Region, type RegionalRoad } from '../core/region';
+import { LAKE, LAKES, RIVERS, ROAD_HALF_WIDTH, ROAD_LANE, waterLevel, type Region, type RegionalRoad } from '../core/region';
+import { isWinter, onSeasonChange } from '../core/season';
 import { buildDepot } from './depots';
 import { speedSignMaterial } from './signs';
 import { buildHouse, houseMaterials } from './houses';
@@ -122,6 +123,13 @@ export class Countryside {
   private readonly p = new THREE.Vector3();
   private readonly c = new THREE.Color();
   private readonly up = new THREE.Vector3(0, 1, 0);
+  /** Summer water / winter ice for the open lakes and the rivers, swapped when the season changes. */
+  private readonly waterMeshes: THREE.Mesh[] = [];
+  private readonly riverMeshes: THREE.Mesh[] = [];
+  private readonly water = new THREE.MeshStandardMaterial({ color: 0x1f5f82, roughness: 0.18, metalness: 0.02, envMapIntensity: 0.55 });
+  private readonly lakeIce = new THREE.MeshStandardMaterial({ map: iceTexture(10, false), color: 0xa9c8da, roughness: 0.1, metalness: 0.12, envMapIntensity: 1.6 });
+  private readonly riverWater = new THREE.MeshStandardMaterial({ color: 0x2e5868, roughness: 0.06, metalness: 0.3, envMapIntensity: 1.5 });
+  private readonly riverIce = new THREE.MeshStandardMaterial({ color: 0xdfe9ef, roughness: 0.35, metalness: 0.05 });
 
   constructor(scene: THREE.Scene, private readonly region: Region, nightMaterials: THREE.MeshStandardMaterial[]) {
     const asphalt = registerWetSurface(new THREE.MeshStandardMaterial({ map: roadTexture(), normalMap: normalMapFromHeight(128, 2, (u, v) => tileNoise(u, v, 128, 24)), roughness: 0.86 }));
@@ -205,6 +213,17 @@ export class Countryside {
     lake.receiveShadow = true;
     this.group.add(lake);
 
+    // Open lakes and reservoirs the highways bridge: water in summer, ice in winter.
+    for (const l of LAKES) {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(l.radius + 8, 96).rotateX(-Math.PI / 2), this.water);
+      m.position.set(l.x, l.level - 0.05, l.z);
+      m.receiveShadow = true;
+      this.waterMeshes.push(m);
+      this.group.add(m);
+    }
+    this.applySeason();
+    onSeasonChange(() => this.applySeason());
+
     this.buildSettlements(nightMaterials);
     for (const d of region.depots) this.group.add(buildDepot(d, false));
 
@@ -269,7 +288,17 @@ export class Countryside {
           for (const s of [-1, 1]) furniture.box(1.3, h + 2, 1.3, concrete, { x: p.x + rx * s * W * 0.55, y: g + h / 2 - 1, z: p.z + rz * s * W * 0.55, ry: p.heading });
           furniture.box(W * 2 + 1.4, 1.0, 1.6, concrete, { x: p.x, y: p.y - 2.0, z: p.z, ry: p.heading });
         }
-        if (b - a > 140) {
+        if (br.lake) {
+          // Long lake causeway bridges: lamp posts along both rails, lit at night.
+          for (let t = a + 20; t < b - 10; t += 45) {
+            const p = road.at(t);
+            for (const s of [-1, 1]) {
+              const rx = Math.cos(p.heading) * s, rz = -Math.sin(p.heading) * s;
+              furniture.cylinder(0.09, 0.12, 8, MAT.galvanised, { x: p.x + rx * (W + 0.35), y: p.y + 1 + 4, z: p.z + rz * (W + 0.35) }, 8);
+              furniture.box(0.5, 0.14, 1.1, MAT.headLight, { x: p.x + rx * (W - 0.4), y: p.y + 8.9, z: p.z + rz * (W - 0.4), ry: p.heading });
+            }
+          }
+        } else if (b - a > 140) {
           // Through truss: top chords and diagonals each side.
           for (const s of [-1, 1]) {
             for (let t = a + 6; t < b - 6; t += 8) {
@@ -288,7 +317,7 @@ export class Countryside {
 
   /** Rivers and creeks: open water down in their valleys, following the course every 10 m. */
   private buildRivers(): void {
-    const water = new THREE.MeshStandardMaterial({ color: 0x2e5868, roughness: 0.06, metalness: 0.3, envMapIntensity: 1.5 });
+    const water = this.riverWater;
     for (const r of RIVERS) {
       const pts: Array<[number, number]> = [];
       for (let i = 0; i < r.points.length - 1; i++) {
@@ -313,6 +342,7 @@ export class Countryside {
       g.computeVertexNormals();
       const m = new THREE.Mesh(g, water);
       m.receiveShadow = true;
+      this.riverMeshes.push(m);
       this.group.add(m);
     }
   }
@@ -426,6 +456,14 @@ export class Countryside {
     this.group.add(b.build(true, true));
   }
 
+  /** Repaints for the season: frozen or open water, and replants the woods with or without frost. */
+  private applySeason(): void {
+    const winter = isWinter();
+    for (const m of this.waterMeshes) m.material = winter ? this.lakeIce : this.water;
+    for (const m of this.riverMeshes) m.material = winter ? this.riverIce : this.riverWater;
+    for (const sp of this.trees) { sp.x.fill(1e9); sp.z.fill(1e9); }
+  }
+
   /** Trunks within `r` of (x, z): trees are solid, bushes are not. */
   trunksNear(x: number, z: number, r: number, out: Array<{ x: number; z: number }>): void {
     for (const sp of this.trees) {
@@ -467,8 +505,10 @@ export class Countryside {
       if (near && near.distance < (sp.kind === 'bush' ? 9 : 13)) continue;
       if (region.depotAt(x, z, 25)) continue;
       if (region.solidsNear(x, z).some((s) => x > s.x0 - 8 && x < s.x1 + 8 && z > s.z0 - 8 && z < s.z1 + 8)) continue;
+      if (LAKES.some((l) => Math.hypot(x - l.x, z - l.z) < l.radius + 20)) continue;
       const y = region.ground(x, z);
-      const snowy = region.snow(x, z, y);
+      const snowy = region.mountainSnow(x, z, y); // which species grow here (altitude, not season)
+      const frost = Math.max(snowy, isWinter() ? 1.6 : 0); // winter: heavy frost and snow on the branches
       // Each species where it grows in the Colorado high country.
       const grove = fbm(x * 0.01 - 20, z * 0.01 + 7, 2);
       const ok = sp.kind === 'spruce' ? y > 30 || snowy > 0.2 || Math.random() < 0.3
@@ -480,7 +520,7 @@ export class Countryside {
       const k = sp.kind === 'bush' ? 0.6 + Math.random() * 0.9 : 0.75 + Math.random() * 0.75;
       this.m.compose(this.p.set(x, y - 0.2, z), this.q.setFromAxisAngle(this.up, Math.random() * 6.28), this.s.set(k, k * (0.85 + Math.random() * 0.4), k));
       sp.mesh.setMatrixAt(i, this.m);
-      this.c.setHSL(0.2 + Math.random() * 0.1, 0.3, 0.78 + Math.random() * 0.18).lerp(new THREE.Color(2.2, 2.2, 2.3), snowy * 0.35);
+      this.c.setHSL(0.2 + Math.random() * 0.1, 0.3, 0.78 + Math.random() * 0.18).lerp(new THREE.Color(2.2, 2.2, 2.3), frost * 0.35);
       sp.mesh.setColorAt(i, this.c);
       sp.x[i] = x; sp.z[i] = z;
       return;

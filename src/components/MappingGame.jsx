@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { recordMapping } from '../lib/stats.js';
-import { US_STATES } from '../data/usStates.js';
+import { US_STATES as ALL_STATES } from '../data/usStates.js';
+
+// The 50 states only: Washington, D.C. is not a state, so it is not part of the game.
+const US_STATES = ALL_STATES.filter((s) => s.abbr !== 'DC');
 import { navigate } from '../router.js';
 import '../styles/game.css';
 import { useSiteLanguage } from '../i18n/index.js';
@@ -145,7 +148,6 @@ function isTypedMatch(input, state) {
   const n = normalize(input);
   if (!n) return false;
   if (n === normalize(state.name)) return true;
-  if (state.abbr === 'DC') return ['washingtondc', 'dc', 'washington'].includes(n);
   return false;
 }
 
@@ -418,9 +420,7 @@ export default function MappingGame() {
                 return (
                   <path key={s.abbr} d={s.d} fill={c.fill} stroke={c.stroke} strokeWidth="1.2"
                     className={`transition-colors duration-200 ${clickable ? 'cursor-pointer lm-state' : ''}`}
-                    onClick={() => onStateClick(s)}>
-                    <title>{`${s.name} (${s.abbr})`}</title>
-                  </path>
+                    onClick={() => onStateClick(s)} />
                 );
               })}
               {US_STATES.map((s) =>

@@ -1,10 +1,11 @@
+import { tr } from '../core/i18n';
 import { clamp } from '../core/math';
 import type { Input } from './input';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
-  if (text) e.textContent = text;
+  if (text) e.textContent = tr(text);
   return e;
 };
 
@@ -156,8 +157,8 @@ export class TouchControls {
     if (!this.tilt) {
       const DOE = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> };
       try {
-        if (DOE.requestPermission && (await DOE.requestPermission()) !== 'granted') { this.tiltBtn.textContent = 'Tilt: blocked'; return; }
-      } catch { this.tiltBtn.textContent = 'Tilt: blocked'; return; }
+        if (DOE.requestPermission && (await DOE.requestPermission()) !== 'granted') { this.tiltBtn.textContent = tr(String('Tilt: blocked')); return; }
+      } catch { this.tiltBtn.textContent = tr(String('Tilt: blocked')); return; }
       addEventListener('deviceorientation', this.onTilt);
       this.tilt = true;
     } else {
@@ -165,7 +166,7 @@ export class TouchControls {
       this.tilt = false;
       this.tiltSteer = 0;
     }
-    this.tiltBtn.textContent = this.tilt ? 'Tilt: on' : 'Tilt: off';
+    this.tiltBtn.textContent = tr(String(this.tilt ? 'Tilt: on' : 'Tilt: off'));
     this.tiltBtn.classList.toggle('on', this.tilt);
     this.apply();
   }

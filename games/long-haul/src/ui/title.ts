@@ -1,7 +1,9 @@
+import { getLang, setLang, tr, type Lang } from '../core/i18n';
 import type { Career, Upgrade } from '../core/career';
 import { LOGO_URL } from '../core/brand';
 import { formatMoney } from '../core/math';
 import { KEY_HELP } from './input';
+import { seasonChoice, setSeason, type SeasonChoice } from '../core/season';
 
 /**
  * The game's opening, in the style of the big truck sims: a loading screen with driving tips, then
@@ -13,7 +15,7 @@ type Child = Node | string;
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', ...children: Child[]): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   if (className) node.className = className;
-  node.append(...children);
+  node.append(...children.map((c) => (typeof c === 'string' ? tr(c) : c)));
   return node;
 }
 
@@ -112,7 +114,7 @@ export class TitleScreen {
   setProgress(f: number): void {
     const p = Math.min(1, Math.max(0, f));
     this.bootBar.style.width = `${(p * 100).toFixed(1)}%`;
-    this.bootPct.textContent = `${Math.round(p * 100)}%`;
+    this.bootPct.textContent = tr(String(`${Math.round(p * 100)}%`));
     if (p >= 1 && !this.loaded) {
       this.loaded = true;
       this.boot.classList.add('gone');
@@ -157,9 +159,9 @@ export class TitleScreen {
       el('nav', 'titems',
         item(returning ? 'Continue career' : 'Start career', returning ? `Level ${c.level} · ${c.data.deliveries} deliveries` : 'Your first load is waiting', () => handlers.start(), true),
         item('Job board', 'Pick a load from the freight market', () => handlers.start()),
-        item('Garage', 'Engine, brakes and winter tyres', () => this.openGarage()),
+        item('Garage', 'Free upgrades: engine, brakes, winter tyres', () => this.openGarage()),
         item('Driving school', 'Rules of the road, hours of service, controls', () => this.openSchool()),
-        item('Settings', 'Graphics quality and sound', () => this.openSettings()),
+        item('Settings', 'Language, season, graphics and sound', () => this.openSettings()),
       ),
       el('div', 'tfoot', el('kbd', '', 'Enter'), ' start  ·  ', el('kbd', '', 'F1'), ' controls'),
     );
@@ -196,7 +198,7 @@ export class TitleScreen {
   closePanel(): void { this.panel.classList.add('hidden'); }
 
   private openPanel(title: string, ...body: Child[]): void {
-    this.panelTitle.textContent = title;
+    this.panelTitle.textContent = tr(String(title));
     this.panelBody.replaceChildren(...body);
     this.panel.classList.remove('hidden');
   }
@@ -206,14 +208,14 @@ export class TitleScreen {
     if (!h || !info) return;
     const c = info.career;
     const rows = c.upgrades().map((u) => {
-      const btn = el('button', 'tbtn', u.cost === null ? (u.max === 1 ? 'Fitted' : 'Maxed') : `Buy · ${formatMoney(u.cost)}`);
-      btn.disabled = u.cost === null || c.data.money < u.cost;
+      const btn = el('button', 'tbtn', u.cost === null ? (u.max === 1 ? 'Fitted' : 'Maxed') : u.max === 1 ? 'Fit · Free' : `Install stage ${u.level + 1} · Free`);
+      btn.disabled = u.cost === null;
       btn.addEventListener('click', () => { h.buy(u.id); this.renderProfile(); this.openGarage(); });
       const pips = el('div', 'tpips', ...Array.from({ length: u.max }, (_, i) => el('i', i < u.level ? 'on' : '')));
       return el('div', 'tupgrade', el('div', '', el('b', '', u.name), el('span', '', u.detail), pips), btn);
     });
     this.openPanel('Garage',
-      el('div', 'ttruck', el('div', '', el('span', 'tkicker', 'Your truck'), el('b', '', 'Conventional sleeper tractor'), el('span', '', '12-speed · air brakes · 200 gal tanks · governed at 75 mph')),
+      el('div', 'ttruck', el('div', '', el('span', 'tkicker', 'Your truck'), el('b', '', 'Conventional sleeper tractor'), el('span', '', '12-speed · air brakes · 200 gal tanks · governed at 85 mph')),
         el('div', 'tbank', el('span', '', 'Bank'), el('b', '', formatMoney(c.data.money)))),
       ...rows);
   }
@@ -225,15 +227,29 @@ export class TitleScreen {
     const lesson = (title: string, ...body: Child[]) => el('section', 'tlesson', el('h3', '', title), ...body);
     this.openPanel('Driving school',
       lesson('Speed limits in this game', table(['Where', 'Truck limit'], [
-        ['Depot yards', '20 mph'], ['City streets', '50 mph'], ['Interstates and highways', '75 mph'], ['Towns and mountain passes', '45 mph'], ['Ice road', '30 mph'],
+        ['Depot yards', '20 mph'], ['City streets', '50 mph'], ['Interstates and highways', '75 mph'], ['Interstates through the mountains', '55 mph'], ['Towns and mountain pass roads', '45 mph'], ['Ice road', '30 mph'],
       ])),
-      lesson('You are fined for', el('ul', '', ...['Running a red light', 'Turning without signalling', 'Speeding', 'Driving on the pavement or the wrong side', 'Hitting another vehicle ($250 plus damage)']
+      lesson('You are fined for', el('ul', '', ...['Running a red light', 'Turning without signalling', 'Speeding more than 10 mph over the limit (the first time is a warning)', 'Driving on the pavement or the wrong side', 'Hitting another vehicle ($250 plus damage)']
         .map((x) => el('li', '', x)))),
       lesson('Hours of service (US federal rules)', el('ul', '', ...TIPS.slice(0, 3).map((x) => el('li', '', x)))),
       lesson('Delivering a load', el('ol', '', ...['Take a load on the job board.', 'Follow the GPS: arrows and the blue line on the map.', 'Back into the numbered bay with the whole rig inside the lines.', 'Set the parking brake (Space) to finish the delivery.']
         .map((x) => el('li', '', x)))),
       lesson('Controls', table(['Key', 'Action'], KEY_HELP.map(([k, v]) => [k, v] as [string, string]))),
     );
+  }
+
+  /**
+   * Switches the game language. The menu and HUD are built in the chosen language, so the game
+   * reloads (career, garage and settings are saved); if storage is blocked it re-renders the menu.
+   */
+  private chooseLanguage(id: Lang): void {
+    if (id === getLang()) return;
+    setLang(id);
+    let saved = false;
+    try { saved = localStorage.getItem('lm-lang') === id; } catch { /* blocked */ }
+    if (saved) { location.reload(); return; }
+    if (this.info && this.handlers) this.show(this.info, this.handlers);
+    this.openSettings();
   }
 
   private openSettings(): void {
@@ -253,8 +269,30 @@ export class TitleScreen {
     const vol = document.createElement('input');
     vol.type = 'range'; vol.min = '0'; vol.max = '100'; vol.value = String(Math.round(h.volume() * 100));
     const volOut = el('b', '', `${vol.value}%`);
-    vol.addEventListener('input', () => { h.setVolume(Number(vol.value) / 100); volOut.textContent = `${vol.value}%`; });
+    vol.addEventListener('input', () => { h.setVolume(Number(vol.value) / 100); volOut.textContent = tr(String(`${vol.value}%`)); });
+    const winterNow = new Date().getMonth() === 11 || new Date().getMonth() <= 1;
+    const seasons: Array<[SeasonChoice, string, string]> = [
+      ['auto', 'Auto', `Follows the calendar (now ${winterNow ? 'winter' : 'summer'})`],
+      ['summer', 'Summer', 'Green country, open lakes and rivers'],
+      ['winter', 'Winter', 'Snow everywhere, frozen lakes, slippery roads'],
+    ];
+    const seasonGroup = el('div', 'tseg', ...seasons.map(([id, label, sub]) => {
+      const b = el('button', `tsegb${id === seasonChoice() ? ' on' : ''}`, el('b', '', label), el('span', '', sub));
+      b.addEventListener('click', () => { setSeason(id); this.openSettings(); });
+      return b;
+    }));
+    const langs: Array<[Lang, string, string]> = [['en', 'English', 'EN'], ['ru', 'Русский', 'RU'], ['uz', "O'zbekcha", 'UZ']];
+    const langGroup = el('div', 'tseg', ...langs.map(([id, label, code]) => {
+      const b = el('button', `tsegb${id === getLang() ? ' on' : ''}`);
+      b.append(el('b'), el('span'));
+      (b.firstChild as HTMLElement).textContent = label; // language names are never translated
+      (b.lastChild as HTMLElement).textContent = code;
+      b.addEventListener('click', () => this.chooseLanguage(id));
+      return b;
+    }));
     this.openPanel('Settings',
+      el('section', 'tlesson', el('h3', '', 'Language'), langGroup),
+      el('section', 'tlesson', el('h3', '', 'Season'), seasonGroup),
       el('section', 'tlesson', el('h3', '', 'Graphics quality'), group),
       el('section', 'tlesson', el('h3', '', 'Volume'), el('div', 'tvol', vol, volOut)),
     );

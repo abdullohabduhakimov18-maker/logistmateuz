@@ -1,5 +1,7 @@
 /** The driver's career: money, experience, level, garage upgrades. Saved in this browser. */
 export interface CareerData {
+  /** Set once the old speeding-fine debt has been written off. */
+  speedAmnesty?: boolean;
   money: number;
   xp: number;
   deliveries: number;
@@ -25,6 +27,12 @@ export class Career {
         if (legacy) this.data.money += legacy;
       }
     } catch { /* storage unavailable: start fresh */ }
+    // One-time refund: the old 45 mph limit on the mountain interstates fined drivers into debt.
+    if (!this.data.speedAmnesty) {
+      this.data.speedAmnesty = true;
+      if (this.data.money < 0) this.data.money = 0;
+      this.save();
+    }
   }
 
   save(): void {
@@ -47,13 +55,14 @@ export class Career {
   get torqueScale(): number { return 1 + this.data.engine * 0.12; }
   get brakeScale(): number { return 1 + this.data.brakes * 0.12; }
 
+  /** Garage upgrades. They are free: every driver can fit them (cost 0 until fully upgraded, then null). */
   upgrades(): Upgrade[] {
     const d = this.data;
     const step = (lvl: number, costs: number[]) => (lvl < costs.length ? costs[lvl] : null);
     return [
-      { id: 'engine', name: 'Engine remap', detail: `+12% pulling power per stage (stage ${d.engine}/3)`, level: d.engine, max: 3, cost: step(d.engine, [2500, 5000, 9000]) },
-      { id: 'brakes', name: 'Brake upgrade', detail: `+12% stopping power per stage (stage ${d.brakes}/3)`, level: d.brakes, max: 3, cost: step(d.brakes, [1500, 3500, 6000]) },
-      { id: 'winterTyres', name: 'Winter tyres', detail: d.winterTyres ? 'Fitted: far better grip on snow and ice' : 'Studded tyres for snow and the ice road', level: d.winterTyres ? 1 : 0, max: 1, cost: d.winterTyres ? null : 3000 },
+      { id: 'engine', name: 'Engine remap', detail: `+12% pulling power per stage (stage ${d.engine}/3)`, level: d.engine, max: 3, cost: step(d.engine, [0, 0, 0]) },
+      { id: 'brakes', name: 'Brake upgrade', detail: `+12% stopping power per stage (stage ${d.brakes}/3)`, level: d.brakes, max: 3, cost: step(d.brakes, [0, 0, 0]) },
+      { id: 'winterTyres', name: 'Winter tyres', detail: d.winterTyres ? 'Fitted: far better grip on snow and ice' : 'Studded tyres for snow and the ice road', level: d.winterTyres ? 1 : 0, max: 1, cost: d.winterTyres ? null : 0 },
     ];
   }
 

@@ -279,8 +279,8 @@ export class Garage {
     this.mirror.rotation.y = spin;
     // A slow cinematic drift: low three-quarter view, easing in and out.
     const a = 0.62 + Math.sin(this.t * 0.07) * 0.22;
-    const r = 21 + Math.sin(this.t * 0.11) * 1.5;
-    this.camera.position.set(Math.sin(a) * r, 3.1 + Math.sin(this.t * 0.09) * 0.6, Math.cos(a) * r);
-    this.camera.lookAt(0, 1.9, 0);
+    const r = 18 + Math.sin(this.t * 0.11) * 1.1; // close enough that the truck fills its side of the screen
+    this.camera.position.set(Math.sin(a) * r, 2.5 + Math.sin(this.t * 0.09) * 0.45, Math.cos(a) * r); // low, heroic angle
+    this.camera.lookAt(0, 2.55, 0); // truck sits low in the frame, clear of the profile card
   }
 }

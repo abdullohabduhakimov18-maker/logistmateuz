@@ -4,6 +4,7 @@ import {
 } from './core/city';
 import { CITY_LIMIT, CURB_HEIGHT, MOBILE, TANK_GALLONS, LANE_W, PITCH, ROAD_HALF, SIM_HZ, STOP_LINE, TIME_SCALE } from './core/config';
 import { Career } from './core/career';
+import { isWinter } from './core/season';
 import { rigInBay, type Depot } from './core/depot';
 import { Environment } from './core/environment';
 import { PostFX } from './core/post';
@@ -108,6 +109,8 @@ export class Game {
   private pavementTime = 0;
   private wrongSideTime = 0;
   private speedingTime = 0;
+  /** The radar gives one warning per job before it starts fining. */
+  private speedWarned = false;
   private boxEntryHeading: number | null = null;
   private lastBlink = false;
   private guide: Guidance | null = null;
@@ -248,7 +251,7 @@ export class Game {
       location: this.here.name,
       place: this.here.place === 'City' ? 'Denver, CO' : this.here.place,
       clock: `Day ${this.env.day} · ${this.env.clock}`,
-      weather: this.env.rain > 0.4 ? 'Rain' : this.env.cloud > 0.5 ? 'Overcast' : 'Clear',
+      weather: this.env.rain > 0.4 ? (isWinter() ? 'Snow' : 'Rain') : this.env.cloud > 0.5 ? 'Overcast' : isWinter() ? 'Frosty' : 'Clear',
     }, {
       start: () => this.endIntro(),
       buy: (id) => { if (this.career.buy(id)) this.applyCareer(); },
@@ -363,6 +366,7 @@ export class Game {
     if (!offer || this.state !== 'menu') return;
     const tr = this.truck;
     this.job = acceptOffer(offer, this.here);
+    this.speedWarned = false;
     // Loaded here only if the rig is actually standing in this yard.
     if (this.job.phase === 'deliver' && this.depotAt(tr.x, tr.z) !== this.here) this.job.phase = 'pickup';
     tr.damage = 0;
@@ -568,7 +572,7 @@ export class Game {
 
   private grip(): number {
     const tr = this.truck;
-    if (this.inCity(tr.x, tr.z, 40)) return this.env.grip;
+    if (this.inCity(tr.x, tr.z, 40)) return this.env.grip * (isWinter() ? (this.career.data.winterTyres ? 0.95 : 0.85) : 1); // slushy streets
     // Snow and ice outside town; rain matters less on a frozen surface.
     const surface = this.region.grip(tr.x, tr.z, tr.y, this.career.data.winterTyres);
     return Math.min(this.env.grip, 1) * surface;
@@ -720,6 +724,12 @@ export class Game {
     if (next === 'cruise') this.cruiseSpeed = Math.max(Math.abs(tr.speed), 4.5);
     if (next !== 'off' && tr.parkingBrake) tr.parkingBrake = false;
     this.hud.toast(next === 'off' ? 'Driving assist off' : next === 'cruise' ? `Cruise control: ${Math.round(this.cruiseSpeed * 2.23694)} mph` : next === 'limit' ? 'Following the speed limit' : 'Autopilot: keeping the lane and the limit', 1.8);
+  }
+
+  /** On a bridge deck (they ice over first in winter). */
+  private onBridge(x: number, z: number): boolean {
+    const n = this.region.nearest(x, z, 12);
+    return !!n && n.road.onBridge(n.t);
   }
 
   /** Autopilot needs a highway under the wheels: not in town, a yard, a truck stop or on the ice. */
@@ -964,8 +974,17 @@ export class Game {
     // Speeding (police radar outside town, cameras in the city).
     const limit = this.limit(tr.x, tr.z);
     const mph = tr.kmh * MPH_PER_KMH;
-    this.speedingTime = mph > limit + 7 ? this.speedingTime + dt : 0;
-    if (this.speedingTime > 3) this.fine('speed', `Speeding: ${Math.round(mph)} mph in a ${limit} zone`, 150, 30);
+    // Radar tolerance: 10 mph over. The first time it is a warning; after that a fine that grows with
+    // how far over you were, at most one every 45 seconds.
+    const over = mph - limit;
+    this.speedingTime = over > 10 ? this.speedingTime + dt : Math.max(0, this.speedingTime - dt * 2);
+    if (this.speedingTime > 4) {
+      if (!this.speedWarned) {
+        this.speedWarned = true;
+        this.speedingTime = 0;
+        this.hud.toast(`Police radar: ${Math.round(mph)} mph in a ${limit} zone. Slow down or you will be fined`, 3.5);
+      } else this.fine('speed', `Speeding: ${Math.round(mph)} mph in a ${limit} zone`, Math.round(50 + (over - 10) * 10), 45);
+    }
   }
 
   /** Points traffic must stop short of: the depot gate marshal's line and people on crosswalks. */
@@ -1042,7 +1061,7 @@ export class Game {
       const d = g.distance;
       this.hud.setGps(g.arrow, g.text, d < 5 ? '' : formatMiles(d));
     }
-    const snowy = !this.inCity(tr.x, tr.z, 200) && this.region.snow(tr.x, tr.z, tr.y) > 0.5;
+    const snowy = isWinter() || (!this.inCity(tr.x, tr.z, 200) && this.region.snow(tr.x, tr.z, tr.y) > 0.5);
     const weather = this.env.rain > 0.4 ? (snowy ? 'Snow' : 'Rain') : this.env.cloud > 0.5 ? 'Overcast' : this.env.darkness > 0.5 ? 'Clear night' : snowy ? 'Frosty' : 'Clear';
     this.hud.setStatus(`Day ${this.env.day} · ${this.env.clock}`, this.placeName(tr.x, tr.z), weather);
     const p = tr.pose();
@@ -1073,6 +1092,10 @@ export class Game {
     const yard = this.depotAt(tr.x, tr.z);
     if (yard === tg.depot) return say(`Line the whole rig up inside bay ${tg.bay} (forwards or reversing), then stop to ${verb}`);
     if (this.wrongSideTime > 1) return say('Keep to the right-hand side of the road');
+    {
+      const limit = this.limit(tr.x, tr.z), mph = tr.kmh * MPH_PER_KMH;
+      if (mph > limit + 4) return say(`Speed limit ${limit} mph: you are doing ${Math.round(mph)}. Slow down (${this.key('K', 'K')} follows the limit for you)`);
+    }
     if (this.pavementTime > 0.4) return say('You are on the pavement!');
     if (this.inCity(tr.x, tr.z, 5)) {
       const loc = this.city.locate(tr.x, tr.z, tr.heading);
@@ -1083,8 +1106,12 @@ export class Game {
     } else {
       if (this.region.onIce(tr.x, tr.z)) {
         if (tr.kmh * MPH_PER_KMH > 33) return say('Ice road: 30 mph, no sudden braking or steering');
-      } else if (!this.career.data.winterTyres && this.region.snow(tr.x, tr.z, tr.y) > 0.5 && tr.kmh > 25) {
-        return say('Snow on the road: take it slowly (winter tyres are in the garage)');
+      } else if (!this.career.data.winterTyres && this.region.mountainSnow(tr.x, tr.z, tr.y) > 0.5 && tr.kmh > 25) {
+        return say('Snow on the road: take it slowly (winter tyres are free in the garage)');
+      } else if (isWinter() && this.onBridge(tr.x, tr.z) && tr.kmh * MPH_PER_KMH > 50) {
+        return say('Bridge deck: it ices over first, ease off');
+      } else if (isWinter() && !this.career.data.winterTyres && tr.kmh * MPH_PER_KMH > 55) {
+        return say('Winter roads: braking takes longer (winter tyres are free in the garage)');
       }
       if (tr.pitch < -0.05 && tr.speed > 8 && !tr.engineBrake) return say(`Steep descent: switch the engine brake on (${this.key('B', 'EB')})`);
     }
